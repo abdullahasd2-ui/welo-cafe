@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welo | احجز طاولتك</title>
+<style>
+:root{--black:#0e0e0e;--cream:#f3ecdc;--steel:#8a9099;--olive:#6b7248}
+*{box-sizing:border-box;margin:0}
+body{background:var(--black);color:var(--cream);font-family:system-ui,sans-serif}
+.hero{min-height:60vh;display:grid;place-items:center;text-align:center;padding:2rem}
+.hero h1{font-size:4rem;letter-spacing:.2em}
+.hero p{color:var(--steel);margin-top:1rem}
+.map{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;max-width:760px;margin:2rem auto;padding:1rem}
+.table{aspect-ratio:1;border-radius:50%;background:var(--cream);color:var(--black);display:grid;place-items:center;cursor:pointer;transition:.3s;box-shadow:0 0 18px rgba(243,236,220,.35)}
+.table.booked{background:var(--steel);box-shadow:none;opacity:.4;cursor:not-allowed}
+.table.selected{background:var(--olive);color:var(--cream)}
+.slider{max-width:760px;margin:0 auto;padding:1rem}
+</style>
+</head>
+<body>
+<section class="hero"><div><h1>WELO</h1><p>مكان يبدأ بالترحيب ويستمر بالمحبة</p></div></section>
+<section class="slider"><input type="range" id="timeSlider" min="360" max="1500" step="30" style="width:100%"><p id="timeLabel"></p></section>
+<section class="map" id="map"></section>
+</body>
+</html>
