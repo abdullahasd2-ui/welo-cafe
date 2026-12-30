@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { api } from "../shared/adminApi";
 import { seatsText, spotCode, spotDesc, type Dashboard } from "../shared/types";
+import { Price } from "../shared/Riyal";
 import bgEntrance from "../shared/assets/bg-entrance.jpg";
 
 type Order = Dashboard["orders"][number];
@@ -443,8 +444,8 @@ export function AdminView() {
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: "طلبات اليوم", value: String(data.stats.todayOrders), icon: <ClipboardList size={20} /> },
-          { label: "مبيعات اليوم (جاهز + مكتمل)", value: sar(data.stats.todaySalesHalalas), icon: <Coffee size={20} /> },
-          { label: "متوسط الطلب", value: sar(data.stats.todayAvgHalalas), icon: <PackageCheck size={20} /> },
+          { label: "مبيعات اليوم (جاهز + مكتمل)", value: <Price halalas={data.stats.todaySalesHalalas} />, icon: <Coffee size={20} /> },
+          { label: "متوسط الطلب", value: <Price halalas={data.stats.todayAvgHalalas} />, icon: <PackageCheck size={20} /> },
           { label: "بانتظار الإجراء", value: `${data.stats.newOrders} طلب · ${data.stats.pendingReservations} حجز`, icon: <Bell size={20} /> },
         ].map((card) => (
           <div key={card.label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
@@ -742,11 +743,11 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
         {order.items.map((item, i) => (
           <li key={i} className="flex justify-between gap-3">
             <span><b>{item.quantity}×</b> {item.itemName}</span>
-            <span className="text-[var(--dim)]">{sar(item.unitPriceHalalas * item.quantity)}</span>
+            <span className="text-[var(--dim)]"><Price halalas={item.unitPriceHalalas * item.quantity} /></span>
           </li>
         ))}
         <li className="flex justify-between pt-1 text-lg font-bold">
-          <span>المجموع</span><span>{sar(order.totalHalalas)}</span>
+          <span>المجموع</span><span><Price halalas={order.totalHalalas} /></span>
         </li>
       </ul>
       {order.notes ? (
@@ -1125,7 +1126,7 @@ function MenuTab({ data, token }: { data: Dashboard; token?: string }) {
                       <p className="font-bold">{item.name}</p>
                       <p className="text-sm text-[var(--dim)]">{item.description}</p>
                       <p className="mt-1 font-bold text-[var(--accent)]">
-                        {item.priceHalalas !== null ? sar(item.priceHalalas) : "بلا سعر"}
+                        {item.priceHalalas !== null ? <Price halalas={item.priceHalalas} /> : "بلا سعر"}
                       </p>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.available ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
@@ -1255,7 +1256,7 @@ function ReportsTab({ data }: { data: Dashboard }) {
         <div className="mt-5 flex h-44 items-end gap-2" dir="ltr">
           {data.stats.last7Days.map((day) => (
             <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
-              <span className="text-xs font-bold">{day.salesHalalas > 0 ? sar(day.salesHalalas) : ""}</span>
+              <span className="text-xs font-bold">{day.salesHalalas > 0 ? <Price halalas={day.salesHalalas} /> : ""}</span>
               <div
                 className="w-full rounded-t-xl bg-gradient-to-t from-[#b45309] to-[#f0c75e] transition-all duration-700"
                 style={{ height: `${Math.max(4, (day.salesHalalas / maxSales) * 120)}px` }}
@@ -1562,7 +1563,7 @@ function SpotCard({ spot, token, readOnly, bookings }: { spot: Dashboard["spots"
         </span>
       </div>
       {!spot.active ? (
-        <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">موقوف — لا يظهر للزبائن</p>
+        <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">موقوف — يظهر للزبائن بعلامة «موقوف» ولا يمكن حجزه</p>
       ) : bookings.length === 0 ? (
         <p className="mt-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">متاح اليوم — لا حجوزات</p>
       ) : (

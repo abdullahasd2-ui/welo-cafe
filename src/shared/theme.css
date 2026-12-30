@@ -427,6 +427,9 @@ body::after {
   -webkit-background-clip: text;
   background-clip: text;
 }
+/* رمز الريال داخل النص الذهبي: لونه ذهبي صريح لأن لون النص شفاف للتدرج */
+.gold-text svg { color: var(--gold-2); }
+:root[data-theme="dark"] .gold-text svg { color: var(--gold-1); }
 
 /* أرقام الأسعار بخط لاتيني أنيق */
 .font-price {

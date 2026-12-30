@@ -53,6 +53,7 @@ import bgTable from "../shared/assets/bg-table.jpg";
 import bgNight from "../shared/assets/bg-night.jpg";
 import bgServe from "../shared/assets/bg-serve.jpg";
 import { FloorPlan, type PlanSpot } from "../shared/FloorPlan";
+import { Price, RiyalSymbol } from "../shared/Riyal";
 
 
 type View = "home" | "menu" | "contact";
@@ -114,7 +115,7 @@ const STR = {
     dineInTitle: "اختر مكانك مع طلبك",
     dineInSub: "طلبك محلي: اختر اليوم أو بكرا والوقت، ثم اضغط مكان جلوسك في النموذج أو اختره من القائمة، وبيُحجز لك مع الطلب نفسه.",
     errSpot: "اختر مكانك من نموذج المكان أولاً عشان نجهّز طلبك محلي",
-    spotTaken: "محجوز في هذا الوقت", spotFree: "متاح", spotYours: "اختيارك",
+    spotTaken: "محجوز في هذا الوقت", spotStopped: "موقوف من الإدارة", spotFree: "متاح", spotYours: "اختيارك",
     loadingSpots: "نجهّز نموذج المكان…", noSpots: "أماكن الجلوس غير متاحة للحجز حالياً، اختر سفري أو كلّمنا واتساب.",
     notes: "ملاحظات (اختياري)", orderNotesPh: "سكر أقل، حليب شوفان…",
     sending: "نرسل طلبك…", sendOrder: "أرسل الطلب",
@@ -125,7 +126,7 @@ const STR = {
     errPhone: "اكتب رقم جوال صحيح",
     errOrder: "تعذّر إرسال الطلب",
     orderDoneTitle: "وصل طلبك يا هلا",
-    orderDone: (code: string, total: string) => `رقم طلبك ${code} وإجماليه ${total}، والدفع عند الاستلام فقط. طلبك وصل للإدارة وحالته تحت تتحدث لحظياً — القبول ووقت التحضير والجاهزية تظهر لك هنا.`,
+    orderDone: (code: string, total: ReactNode) => (<>رقم طلبك {code} وإجماليه {total}، والدفع عند الاستلام فقط. طلبك وصل للإدارة وحالته تحت تتحدث لحظياً — القبول ووقت التحضير والجاهزية تظهر لك هنا.</>),
     confirmWhatsappOrder: "أكّد طلبك واتساب", newOrder: "طلب جديد",
     date: "التاريخ", time: "الوقت", guests: "عدد الضيوف",
     filmLabel: "فيلم Welo — نرحّب فيك من ٦ الصباح",
@@ -184,7 +185,7 @@ const STR = {
     dineInTitle: "Pick your seat with your order",
     dineInSub: "Dine-in: pick today or tomorrow and a time, then tap your seat on the model or choose it from the list — it is reserved for you with this very order.",
     errSpot: "Choose your seat on the model first so we can prepare your dine-in order",
-    spotTaken: "Booked at this time", spotFree: "Available", spotYours: "Your choice",
+    spotTaken: "Booked at this time", spotStopped: "Unavailable — stopped by staff", spotFree: "Available", spotYours: "Your choice",
     loadingSpots: "Preparing the place model…", noSpots: "Seating is not bookable right now — choose takeaway or message us on WhatsApp.",
     notes: "Notes (optional)", orderNotesPh: "Less sugar, oat milk…",
     sending: "Sending your order…", sendOrder: "Send order",
@@ -195,7 +196,7 @@ const STR = {
     errPhone: "Write a valid mobile number",
     errOrder: "Could not send the order",
     orderDoneTitle: "Your order is in — welcome",
-    orderDone: (code: string, total: string) => `Your order number is ${code}, total ${total}, payment on pickup only. Your order reached our team and its status updates live below — acceptance, prep time and readiness appear here.`,
+    orderDone: (code: string, total: ReactNode) => (<>Your order number is {code}, total {total}, payment on pickup only. Your order reached our team and its status updates live below — acceptance, prep time and readiness appear here.</>),
     confirmWhatsappOrder: "Confirm on WhatsApp", newOrder: "New order",
     date: "Date", time: "Time", guests: "Guests",
     filmLabel: "Welo film — we welcome you from 6 AM",
@@ -247,11 +248,7 @@ function categoryName(category: string, lang: Lang): string {
 }
 
 
-function price(halalas: number, lang: Lang = "ar"): string {
-  const sar = halalas / 100;
-  const amount = Number.isInteger(sar) ? sar : sar.toFixed(2);
-  return lang === "ar" ? `${amount} ر.س` : `${amount} SAR`;
-}
+/** الأسعار تُعرض بمكوّن Price (رقم + رمز الريال الرسمي SVG) من shared/Riyal. */
 
 function timeLabel(slot: string, lang: Lang = "ar"): string {
   const [hRaw = "0", m = "00"] = slot.split(":");
@@ -1432,7 +1429,7 @@ function FeaturedSection({
             </p>
             <div className="mt-7 flex items-center justify-center gap-4 md:justify-start">
               <span className="font-price gold-text text-4xl font-bold">
-                {item.priceHalalas !== null ? price(item.priceHalalas, lang) : t.askUs}
+                {item.priceHalalas !== null ? <Price halalas={item.priceHalalas} lang={lang} /> : t.askUs}
               </span>
               <AddButton item={item} qty={qty} onAdd={onAdd} lang={lang} />
             </div>
@@ -1568,7 +1565,15 @@ function HomeView({
               dir={lang === "ar" ? "rtl" : "ltr"}
               className="font-display flex items-center gap-8 whitespace-nowrap text-[1.05rem] font-bold text-[#e9d9b8]"
             >
-              {line}
+              {line.split(/ر\.س|SAR/).length > 1 ? (
+                <span>
+                  {line.split(/ر\.س|SAR/)[0]}
+                  <RiyalSymbol />
+                  {line.split(/ر\.س|SAR/)[1]}
+                </span>
+              ) : (
+                line
+              )}
               <span aria-hidden className="h-[7px] w-[7px] rotate-45 bg-gradient-to-br from-[#f6d47c] to-[#d97706] shadow-[0_0_8px_rgba(240,199,94,0.6)]" />
             </span>
           ))}
@@ -1823,12 +1828,13 @@ function MenuView({
     enabled: fulfillment === "dine_in",
     refetchInterval: fulfillment === "dine_in" ? 15000 : false,
   });
-  const dineSpots = (dineSpotsQuery.data?.spots ?? []).filter((spot) => spot.active);
+  // كل الأماكن ظاهرة: المحجوز بعلامة «محجوز» والموقوف من الإدارة بعلامة «موقوف»
+  const dineSpots = dineSpotsQuery.data?.spots ?? [];
   // إن صار المكان المختار محجوزاً أو أُوقف، نمسح الاختيار ليختار غيره
   useEffect(() => {
     if (!selectedSpot || !dineSpotsQuery.data) return;
     const current = dineSpots.find((spot) => spot.id === selectedSpot.id);
-    if (!current || current.booked) setSelectedSpot(null);
+    if (!current || current.booked || !current.active) setSelectedSpot(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dineSpotsQuery.data]);
 
@@ -1875,7 +1881,7 @@ function MenuView({
       setError(t.errPhone);
       return;
     }
-    if (fulfillment === "dine_in" && (!selectedSpot || selectedSpot.booked)) {
+    if (fulfillment === "dine_in" && (!selectedSpot || selectedSpot.booked || !selectedSpot.active)) {
       setError(t.errSpot);
       document.getElementById("dine-in-spots")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
@@ -1893,7 +1899,7 @@ function MenuView({
         <div aria-hidden className="ornament mt-7"><span /></div>
         <h2 className="font-display mt-4 text-4xl font-bold sm:text-5xl">{t.orderDoneTitle}</h2>
         <p className="mt-3 leading-7 text-[var(--dim)]">
-          {t.orderDone(done.code, price(done.totalHalalas, lang))}
+          {t.orderDone(done.code, <Price halalas={done.totalHalalas} lang={lang} />)}
         </p>
         {done.spotLabel ? (
           <p className="mx-auto mt-4 max-w-md rounded-3xl border border-emerald-300 bg-emerald-50 p-5 font-bold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
@@ -2046,7 +2052,7 @@ function MenuView({
                           ) : null}
                           <p className="mt-1.5">
                             <span className="font-price gold-text inline-block text-[1.45rem] font-bold leading-none">
-                              {orderable ? price(item.priceHalalas ?? 0, lang) : t.askUs}
+                              {orderable ? <Price halalas={item.priceHalalas ?? 0} lang={lang} /> : t.askUs}
                             </span>
                           </p>
                         </div>
@@ -2134,12 +2140,12 @@ function MenuView({
                   ) : null}
                 </span>
                 <span aria-hidden className="mb-1 min-w-6 flex-1 border-b border-dotted border-[var(--dim)]/50" />
-                <span className="font-price font-bold">{line.item.available ? price((line.item.priceHalalas ?? 0) * line.quantity, lang) : "—"}</span>
+                <span className="font-price font-bold">{line.item.available ? <Price halalas={(line.item.priceHalalas ?? 0) * line.quantity} lang={lang} /> : "—"}</span>
               </li>
             ))}
             <li className="flex items-center justify-between gap-3 border-t border-[var(--accent)]/30 pt-3.5 text-lg font-bold">
               <span>{t.totalPay}</span>
-              <span className="font-price gold-text text-3xl font-bold">{price(total, lang)}</span>
+              <span className="font-price gold-text text-3xl font-bold"><Price halalas={total} lang={lang} /></span>
             </li>
           </ul>
         ) : (
@@ -2292,20 +2298,22 @@ function MenuView({
                   </h5>
                   <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
                     {lang === "ar"
-                      ? "اضغط أي مكان متاح وبيُختار لك مباشرة. الجلسات الخارجية مفتوحة للجميع دون حجز."
-                      : "Tap any available spot and it is chosen for you. Outdoor seating is open to everyone, no booking."}
+                      ? "اضغط أي مكان متاح وبيُختار لك مباشرة. «محجوز» يعني حجزه شخص في هذا الوقت، و«موقوف» يعني أوقفته الإدارة. الجلسات الخارجية مفتوحة للجميع دون حجز."
+                      : "Tap any available spot and it is chosen for you. “Booked” means someone booked it at this time; “Unavailable” means staff stopped it. Outdoor seating is open to everyone, no booking."}
                   </p>
                   <div className="mt-3 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={lang === "ar" ? "أماكن الجلوس" : "Seating spots"}>
                     {dineSpots.map((spot) => {
                       const selected = selectedSpot?.id === spot.id;
+                      const stopped = !spot.active;
+                      const unavailable = stopped || spot.booked;
                       return (
                         <button
                           key={spot.id}
                           type="button"
                           role="radio"
                           aria-checked={selected}
-                          aria-label={`${spot.label} — ${seatsText(spot.capacity, lang)}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
-                          disabled={spot.booked}
+                          aria-label={`${spot.label} — ${seatsText(spot.capacity, lang)}${stopped ? ` — ${t.spotStopped}` : spot.booked ? ` — ${t.spotTaken}` : ""}`}
+                          disabled={unavailable}
                           onClick={() => {
                             setSelectedSpot(spot);
                             setDineGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
@@ -2314,12 +2322,14 @@ function MenuView({
                           className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-start transition-all duration-300 active:scale-[0.97] ${
                             selected
                               ? "btn-gold animate-pop border-transparent shadow-lg"
-                              : spot.booked
-                                ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] opacity-55"
-                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                              : stopped
+                                ? "cursor-not-allowed border-dashed border-[var(--border)] bg-[var(--surface-2)] opacity-50 grayscale"
+                                : spot.booked
+                                  ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] opacity-55"
+                                  : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
                           }`}
                         >
-                          <span className={`leading-6 ${spot.booked && !selected ? "text-[var(--dim)]" : ""}`}>
+                          <span className={`leading-6 ${unavailable && !selected ? "text-[var(--dim)]" : ""}`}>
                             <span dir="ltr" className="block text-2xl font-black tracking-wide">{spotCode(spot.label)}</span>
                             <span className="block text-sm font-semibold opacity-80">{spotDesc(spot.label)}</span>
                             <span className="block text-sm font-bold">{seatsText(spot.capacity, lang)}</span>
@@ -2328,6 +2338,10 @@ function MenuView({
                             <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/20 px-3 py-1 text-sm font-bold">
                               <Check size={16} aria-hidden />
                               {lang === "ar" ? "مختار" : "Chosen"}
+                            </span>
+                          ) : stopped ? (
+                            <span className="shrink-0 rounded-full bg-[#6b7280] px-3 py-1 text-sm font-bold text-white">
+                              {lang === "ar" ? "موقوف" : "Unavailable"}
                             </span>
                           ) : spot.booked ? (
                             <span className="shrink-0 rounded-full bg-[#b91c1c] px-3 py-1 text-sm font-bold text-white">
@@ -2373,11 +2387,13 @@ function MenuView({
           disabled={order.isPending}
           className="btn-sheen btn-gold mt-6 w-full rounded-full px-6 py-4 text-lg font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-60"
         >
-          {order.isPending
-            ? t.sending
-            : count > 0
-              ? `${t.sendOrder} — ${price(total, lang)}`
-              : t.sendOrder}
+          {order.isPending ? (
+            t.sending
+          ) : count > 0 ? (
+            <>{t.sendOrder} — <Price halalas={total} lang={lang} /></>
+          ) : (
+            t.sendOrder
+          )}
         </button>
       </form>
 
@@ -2401,7 +2417,7 @@ function MenuView({
             <span className="flex items-center gap-1.5">
               <ShoppingBag size={16} /> {t.cartBar(count)}
             </span>
-            <span><span className="font-price text-base text-[#f0c75e]">{price(total, lang)}</span> — {t.checkoutBtn}</span>
+            <span><span className="font-price text-base text-[#f0c75e]"><Price halalas={total} lang={lang} /></span> — {t.checkoutBtn}</span>
           </button>
         </div>
       ) : null}
@@ -2520,7 +2536,7 @@ function ProductSheet({
         ) : null}
         <div className="mt-6 flex items-center justify-between gap-4 pb-6">
           <span className="font-price gold-text text-4xl font-bold">
-            {item.priceHalalas !== null ? price(item.priceHalalas, lang) : t.askUs}
+            {item.priceHalalas !== null ? <Price halalas={item.priceHalalas} lang={lang} /> : t.askUs}
           </span>
           {item.available && item.priceHalalas !== null ? (
             qty === 0 ? (

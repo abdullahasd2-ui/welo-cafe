@@ -525,6 +525,16 @@ function shade(hex: string, f: number): string {
   return `rgb(${r},${g},${bl})`;
 }
 
+/** إزالة اللون للمكان الموقوف من الإدارة: يظهر رمادياً معتّماً لا مختفياً. */
+function grey(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = Math.round(0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255));
+  const mix = (c: number) => Math.round(c * 0.15 + lum * 0.85);
+  return `#${[mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255)]
+    .map((c) => c.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 type Pt = { x: number; y: number; depth: number };
 type ViewState = { yaw: number; pitch: number; zoom: number; tx: number; ty: number };
 
@@ -744,8 +754,10 @@ export function FloorPlan({
       const spotByKey = new Map(spotsRef.current.map((s) => [s.key, s]));
       for (const box of SCENE) {
         const spot = box.spotKey ? spotByKey.get(box.spotKey) : undefined;
-        if (box.spotKey && spot && !spot.active) continue;
-        const dim = spot?.booked ? 0.3 : 1;
+        // الموقوف من الإدارة يبقى مرسوماً رمادياً معتّماً، والمحجوز معتّماً بلونه
+        const stopped = Boolean(spot && !spot.active);
+        const baseColor = stopped ? grey(box.color) : box.color;
+        const dim = stopped ? 0.45 : spot?.booked ? 0.3 : 1;
         const sel = Boolean(spot && spot.id === selectedRef.current);
         const lift = sel ? 0.06 : 0;
         // قصّ معماري: الجدار الواقع بين الكاميرا والداخل يُخفَّض ويُشفَّف
@@ -776,7 +788,7 @@ export function FloorPlan({
         faces.push({
           pts: top, depth: top.reduce((s, p) => s + p.depth, 0) / top.length,
           spotKey: box.spotKey, alpha: boxAlpha, glow: box.glow, noStroke: box.noStroke, top: true,
-          fill: box.glow ? box.color : shade(box.color, (sel ? 1.3 : 1.16) * dim),
+          fill: box.glow && !stopped ? box.color : shade(baseColor, (sel ? 1.3 : 1.16) * dim),
         });
         for (let i = 0; i < corners2.length; i++) {
           const j = (i + 1) % corners2.length;
@@ -791,7 +803,7 @@ export function FloorPlan({
             pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4,
             spotKey: box.spotKey, alpha: boxAlpha, tileFront: box.tileFront,
             glow: box.glow, noStroke: box.noStroke,
-            fill: box.glow ? box.color : shade(box.color, light * dim * (sel ? 1.22 : 1)),
+            fill: box.glow && !stopped ? box.color : shade(baseColor, light * dim * (sel ? 1.22 : 1)),
           });
         }
       }
@@ -889,7 +901,7 @@ export function FloorPlan({
       /* دبابيس الأماكن: رمز W + الرقم */
       pinHits = [];
       for (const spot of spotsRef.current) {
-        if (!spot.active) continue;
+        const stopped = !spot.active;
         const pos = PIN_POS[spot.key];
         if (!pos) continue;
         const p = project(pos.x, pos.y, pos.z);
@@ -911,7 +923,7 @@ export function FloorPlan({
         pinHits.push({ spotKey: spot.key, x: p.x, y: p.y });
         ctx.beginPath();
         ctx.arc(p.x, p.y, sel ? 17.5 : 15, 0, Math.PI * 2);
-        ctx.fillStyle = spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
+        ctx.fillStyle = stopped ? "#6b7280" : spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 6;
         ctx.fill();
@@ -922,19 +934,21 @@ export function FloorPlan({
         ctx.fillStyle = "#fffaf0";
         ctx.font = `bold ${sel ? 12 : 10.5}px system-ui, sans-serif`;
         ctx.fillText(spotCode(spot.label), p.x, p.y + 0.5);
-        if (spot.booked) {
+        if (stopped || spot.booked) {
           ctx.font = "bold 12.5px system-ui, sans-serif";
-          const bl = langRef.current === "ar" ? "محجوز" : "Booked";
+          const bl = stopped
+            ? langRef.current === "ar" ? "موقوف" : "Unavailable"
+            : langRef.current === "ar" ? "محجوز" : "Booked";
           const bw2 = ctx.measureText(bl).width + 14;
           const bx = Math.min(Math.max(p.x, bw2 / 2 + 4), W - bw2 / 2 - 4);
-          ctx.fillStyle = "rgba(127,29,29,0.94)";
+          ctx.fillStyle = stopped ? "rgba(55,65,81,0.94)" : "rgba(127,29,29,0.94)";
           ctx.beginPath();
           ctx.roundRect(bx - bw2 / 2, p.y - 40, bw2, 23, 11);
           ctx.fill();
           ctx.fillStyle = "#fff";
           ctx.fillText(bl, bx, p.y - 28);
         }
-        if (!sel && !spot.booked && st.zoom >= 1.25) {
+        if (!sel && !stopped && !spot.booked && st.zoom >= 1.25) {
           ctx.font = "bold 11.5px system-ui, sans-serif";
           const nl = `${spot.label} · ${seatsText(spot.capacity, langRef.current)}`;
           const nw = ctx.measureText(nl).width + 16;
@@ -1272,6 +1286,10 @@ export function FloorPlan({
           <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
             <span className="h-3 w-3 rounded-full bg-[#b91c1c] ring-2 ring-white/90" />
             {ar ? "محجوز" : "Booked"}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
+            <span className="h-3 w-3 rounded-full bg-[#6b7280] ring-2 ring-white/90" />
+            {ar ? "موقوف" : "Unavailable"}
           </span>
           <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
             <span className="h-3 w-3 rounded-full bg-[#d97706] ring-2 ring-[#f0c75e]" />
