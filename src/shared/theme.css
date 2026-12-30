@@ -47,17 +47,33 @@
   --space-accent: var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #120e0b;
-    --surface: #1e1813;
-    --surface-2: #2a2119;
-    --text: #f0e4cf;
-    --dim: #b39d7d;
-    --border: #453322;
-    --accent: #f0c75e;
-    --on-accent: #241a05;
-  }
+/* الثيم يُضبط صراحة عبر data-theme على <html>:
+   موقع الزبائن أساسه ليلي (dark) مع زر تبديل لصباحي،
+   والإدارة تتبع إعداد النظام كما كانت. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #120e0b;
+  --surface: #1e1813;
+  --surface-2: #2a2119;
+  --text: #f0e4cf;
+  --dim: #b39d7d;
+  --border: #453322;
+  --accent: #f0c75e;
+  --on-accent: #241a05;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf7f0;
+  --surface: #ffffff;
+  --surface-2: #f1ead9;
+  --text: #171310;
+  --dim: #6f6257;
+  --border: #e6ddd0;
+  --accent: #b45309;
+  --on-accent: #fff8ec;
 }
 
 body {
@@ -308,3 +324,8 @@ html {
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .bottom-safe-offset-24 { bottom: calc(env(safe-area-inset-bottom) + 6rem); }
+/* شريط السلة: ملاصق لأسفل الشاشة (فوق شريط التنقل بالجوال فقط) */
+.cart-bar-bottom { bottom: calc(env(safe-area-inset-bottom) + 4.6rem); }
+@media (min-width: 640px) {
+  .cart-bar-bottom { bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
+}

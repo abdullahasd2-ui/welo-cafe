@@ -19,6 +19,7 @@ import {
   MapPin,
   MessageCircle,
   Minus,
+  Moon,
   Music2,
   Phone,
   Play,
@@ -26,6 +27,7 @@ import {
   ShoppingBag,
   Sparkles,
   Star,
+  Sun,
   Users,
   Volume2,
   VolumeX,
@@ -270,6 +272,11 @@ const TIME_SLOTS: string[] = (() => {
 
 function riyadhToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+}
+
+function riyadhDatePlus(days: number): string {
+  const [y, mo, d] = riyadhToday().split("-").map(Number);
+  return new Date(Date.UTC(y!, mo! - 1, d! + days)).toISOString().slice(0, 10);
 }
 
 /** أقرب وقت متاح للطلب المحلي بتوقيت الرياض (دوام ٦ صباحاً – ٢ فجراً). */
@@ -689,6 +696,18 @@ function ScrollChrome({ lang }: { lang: Lang }) {
 
 export function App() {
   const [lang, setLang] = useState<Lang>("ar");
+  // الأساس ليلي، والتبديل للصباحي يُحفظ بجهاز الزبون
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  );
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("welo-theme", theme);
+    } catch {
+      /* تجاهل: الثيم يعمل بدون حفظ */
+    }
+  }, [theme]);
   const t = STR[lang];
   const [view, setView] = useState<View>("home");
   const [cart, setCart] = useState<Cart>({});
@@ -755,6 +774,24 @@ export function App() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              aria-label={
+                theme === "dark"
+                  ? lang === "ar" ? "التبديل للوضع الصباحي" : "Switch to light mode"
+                  : lang === "ar" ? "التبديل للوضع الليلي" : "Switch to dark mode"
+              }
+              aria-pressed={theme === "light"}
+              className="flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-2 text-sm font-bold transition-all duration-300 active:scale-95"
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span className="hidden sm:inline">
+                {theme === "dark"
+                  ? lang === "ar" ? "صباحي" : "Light"
+                  : lang === "ar" ? "ليلي" : "Dark"}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setLang(lang === "ar" ? "en" : "ar")}
@@ -1617,6 +1654,18 @@ function MenuView({
   const [activeCategory, setActiveCategory] = useState("");
   const [sheetItem, setSheetItem] = useState<MenuItem | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  // شريط السلة يختفي إذا قسم إتمام الطلب ظاهر بالشاشة حتى لا يحجب المحتوى
+  const [checkoutVisible, setCheckoutVisible] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById("checkout");
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => setCheckoutVisible(entries.some((e) => e.isIntersecting)),
+      { rootMargin: "0px 0px -15% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const available = menu.filter((item) => item.available);
   const categories = useMemo(
@@ -2010,17 +2059,33 @@ function MenuView({
           <div id="dine-in-spots" className="mt-5 rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
             <h4 className="font-display text-xl font-bold">{t.dineInTitle}</h4>
             <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.dineInSub}</p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              <Field label={t.date}>
-                <input
-                  aria-label={t.date}
-                  type="date"
-                  className={inputCls}
-                  value={dineDate}
-                  min={riyadhToday()}
-                  onChange={(e) => setDineDate(e.target.value)}
-                />
-              </Field>
+            <div className="mt-4 flex gap-2" role="group" aria-label={t.date}>
+              {[
+                { label: lang === "ar" ? "اليوم" : "Today", date: riyadhDatePlus(0) },
+                { label: lang === "ar" ? "بكرا" : "Tomorrow", date: riyadhDatePlus(1) },
+              ].map((chip) => (
+                <button
+                  key={chip.date}
+                  type="button"
+                  aria-pressed={dineDate === chip.date}
+                  onClick={() => {
+                    setDineDate(chip.date);
+                    if (chip.date === riyadhDatePlus(0)) {
+                      const next = nextDineInSlot();
+                      if (next.date === chip.date) setDineTime(next.time);
+                    }
+                  }}
+                  className={`rounded-full px-5 py-2 font-bold transition-all duration-300 active:scale-95 ${
+                    dineDate === chip.date
+                      ? "bg-[var(--accent)] text-[var(--on-accent)] shadow"
+                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label={t.time}>
                 <select
                   aria-label={t.time}
@@ -2164,16 +2229,24 @@ function MenuView({
       </form>
 
       {count > 0 ? (
-        <div key={count} className="animate-pop fixed inset-x-4 bottom-safe-offset-24 z-40 mx-auto max-w-xl sm:bottom-6">
+        <div
+          aria-hidden={checkoutVisible}
+          className={`cart-bar-bottom fixed inset-x-3 z-40 mx-auto max-w-md transition-all duration-300 ${
+            checkoutVisible
+              ? "pointer-events-none translate-y-4 opacity-0"
+              : "translate-y-0 opacity-100"
+          }`}
+        >
           <button
             type="button"
+            tabIndex={checkoutVisible ? -1 : 0}
             onClick={() =>
               document.getElementById("checkout")?.scrollIntoView({ behavior: "smooth" })
             }
-            className="flex w-full items-center justify-between rounded-full bg-[var(--deep)] px-6 py-4 font-bold text-[#f7f1e3] shadow-lg"
+            className="flex w-full items-center justify-between rounded-full border border-white/10 bg-[var(--deep)]/95 px-4 py-2.5 text-sm font-bold text-[#f7f1e3] shadow-lg backdrop-blur active:scale-[0.98]"
           >
-            <span className="flex items-center gap-2">
-              <ShoppingBag size={20} /> {t.cartBar(count)}
+            <span className="flex items-center gap-1.5">
+              <ShoppingBag size={16} /> {t.cartBar(count)}
             </span>
             <span>{price(total, lang)} — {t.checkoutBtn}</span>
           </button>
