@@ -83,7 +83,7 @@ const STR = {
     marquee: ["نرحّب فيك من ٦ الصباح", "حي قرطبة — بريدة", "قهوة اليوم ١١ ر.س", "نوي ٢٧ ر.س", "بيكان كيك ٢٦ ر.س", "كركديه ١٨ ر.س", "اختر مكانك من نموذج المكان", "حتى ٢ الفجر"],
     kitchenKicker: "من مطبخ Welo", dessertsTitle: "حلوياتنا كما تصلك",
     dessertsText: "خمسة حلويات تُحضّر في مطبخ Welo وتُقدَّم على صحنها الكريمي، بصورها الواقعية كما تصل طاولتك. كل حلا بصورته الواضحة وبسعره الرسمي تحته.",
-    loadingDesserts: "نجهّز الحلويات…", add: "أضف", askUs: "اسألنا عنه",
+    loadingDesserts: "نجهّز الحلويات…", add: "أضف", askUs: "اسألنا عنه", soldOut: "نفذت الكمية", soldOutCart: "نفذت كميته — احذفه من السلّة عشان تكمل طلبك",
     drinksKicker: "منيو المشروبات كاملاً", drinksTitle: "كوب Welo، وكل الأسعار",
     drinksText: "كل مشروباتنا تُقدَّم في كوب Welo الأبيض الطبيعي بشعاره الأسود على الصينية الحمراء، كما في صورته الرسمية الواضحة. الأسعار رسمية، أضف ما يعجبك مباشرة.",
     cupTitle: "كوب Welo الأبيض", cupSub: "قهوتك تُقدَّم فيه على الصينية الحمراء",
@@ -153,7 +153,7 @@ const STR = {
     marquee: ["We welcome you from 6 AM", "Qurtuba — Buraidah", "Coffee Day 11 SAR", "Noe 27 SAR", "Pecan Cake 26 SAR", "Hibiscus 18 SAR", "Pick your spot on the model", "Open until 2 AM"],
     kitchenKicker: "From Welo's kitchen", dessertsTitle: "Our desserts, as served",
     dessertsText: "Five desserts made in Welo's kitchen and served on their cream plate, in realistic photos just as they reach your table. Each one in a clear photo with its official price below.",
-    loadingDesserts: "Preparing the desserts…", add: "Add", askUs: "Ask us",
+    loadingDesserts: "Preparing the desserts…", add: "Add", askUs: "Ask us", soldOut: "Sold out", soldOutCart: "Sold out — remove it from your basket to continue",
     drinksKicker: "The full drinks menu", drinksTitle: "The Welo cup, and every price",
     drinksText: "Every drink is served in the natural white Welo cup with its black logo on the red tray, just as in its clear official photo. Official prices; add what you like.",
     cupTitle: "The white Welo cup", cupSub: "Your coffee, served in it on the red tray",
@@ -727,8 +727,10 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [view]);
 
-  const addToCart = (item: MenuItem) =>
+  const addToCart = (item: MenuItem) => {
+    if (!item.available) return;
     setCart((prev) => ({ ...prev, [item.id]: Math.min(20, (prev[item.id] ?? 0) + 1) }));
+  };
 
   const tabs: { key: View; label: string; icon: ReactNode }[] = [
     { key: "home", label: t.home, icon: <Home size={20} /> },
@@ -785,7 +787,7 @@ export function App() {
               aria-pressed={theme === "light"}
               className="flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-2 text-sm font-bold transition-all duration-300 active:scale-95"
             >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span key={theme} className="animate-theme-spin inline-flex">{theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}</span>
               <span className="hidden sm:inline">
                 {theme === "dark"
                   ? lang === "ar" ? "صباحي" : "Light"
@@ -859,6 +861,48 @@ export function App() {
   );
 }
 
+/** طيران صورة المنتج من البطاقة إلى شريط السلة بقوس خفيف، ثم نبض الشريط. */
+function flyToCart(source: HTMLElement | null) {
+  if (!source || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const card = source.closest("article, section") ?? source;
+  const img = card.querySelector("img");
+  const from = (img ?? source).getBoundingClientRect();
+  const bar = document.getElementById("cart-bar");
+  const to = bar
+    ? bar.getBoundingClientRect()
+    : { left: window.innerWidth / 2 - 30, top: window.innerHeight - 70, width: 60, height: 44 };
+  const clone = document.createElement(img ? "img" : "div");
+  if (img) (clone as HTMLImageElement).src = img.currentSrc || img.src;
+  clone.className = "fly-to-cart-clone";
+  const size = Math.min(110, Math.max(56, from.width * 0.45));
+  Object.assign(clone.style, {
+    left: `${from.left + from.width / 2 - size / 2}px`,
+    top: `${from.top + from.height / 2 - size / 2}px`,
+    width: `${size}px`, height: `${size}px`,
+    background: "var(--accent)",
+  });
+  document.body.appendChild(clone);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const anim = clone.animate(
+    [
+      { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 90}px) scale(0.72) rotate(-6deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(0.16) rotate(4deg)`, opacity: 0.25 },
+    ],
+    { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  );
+  anim.onfinish = () => {
+    clone.remove();
+    if (bar) {
+      bar.classList.remove("animate-cart-land");
+      void bar.offsetWidth;
+      bar.classList.add("animate-cart-land");
+    }
+  };
+  anim.oncancel = () => clone.remove();
+}
+
 function AddButton({
   item,
   qty,
@@ -874,11 +918,19 @@ function AddButton({
 }) {
   const [added, setAdded] = useState(false);
   const timer = useRef(0);
+  if (!item.available) {
+    return (
+      <span className="flex shrink-0 items-center rounded-full bg-red-100 px-4 py-2.5 font-bold text-red-800 dark:bg-red-950 dark:text-red-300">
+        {STR[lang].soldOut}
+      </span>
+    );
+  }
   return (
     <button
       type="button"
       aria-label={`${STR[lang].add} ${itemName(item, lang)} (${categoryName(item.category, lang)})`}
-      onClick={() => {
+      onClick={(e) => {
+        flyToCart(e.currentTarget);
         onAdd(item);
         setAdded(true);
         window.clearTimeout(timer.current);
@@ -1669,17 +1721,19 @@ function MenuView({
 
   const available = menu.filter((item) => item.available);
   const categories = useMemo(
-    () => [...new Set(available.map((item) => item.category))],
-    [available],
+    () => [...new Set(menu.map((item) => item.category))],
+    [menu],
   );
-  const cartLines = available
+  const cartLines = menu
     .filter((item) => (cart[item.id] ?? 0) > 0 && item.priceHalalas !== null)
     .map((item) => ({ item, quantity: cart[item.id] ?? 0 }));
-  const total = cartLines.reduce(
-    (sum, line) => sum + (line.item.priceHalalas ?? 0) * line.quantity,
-    0,
-  );
-  const count = cartLines.reduce((sum, line) => sum + line.quantity, 0);
+  const soldOutLines = cartLines.filter((line) => !line.item.available);
+  const total = cartLines
+    .filter((line) => line.item.available)
+    .reduce((sum, line) => sum + (line.item.priceHalalas ?? 0) * line.quantity, 0);
+  const count = cartLines
+    .filter((line) => line.item.available)
+    .reduce((sum, line) => sum + line.quantity, 0);
 
   useEffect(() => {
     if (categories.length === 0) return;
@@ -1742,7 +1796,7 @@ function MenuView({
         date: fulfillment === "dine_in" ? dineDate : undefined,
         time: fulfillment === "dine_in" ? dineTime : undefined,
         guests: fulfillment === "dine_in" ? dineGuests : undefined,
-        items: cartLines.map((line) => ({
+        items: cartLines.filter((line) => line.item.available).map((line) => ({
           menuItemId: line.item.id,
           quantity: line.quantity,
         })),
@@ -1758,6 +1812,10 @@ function MenuView({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (soldOutLines.length > 0) {
+      setError(t.soldOutCart);
+      return;
+    }
     if (cartLines.length === 0) {
       setError(t.errPickItem);
       return;
@@ -1871,32 +1929,37 @@ function MenuView({
 
       {loading ? (
         <p className="py-10 text-[var(--dim)]">{t.loadingMenu}</p>
-      ) : available.length === 0 ? (
+      ) : menu.length === 0 ? (
         <p className="py-10 text-[var(--dim)]">{t.menuUpdating}</p>
       ) : (
         categories.map((category) => (
           <div key={category} id={`menu-${category}`} className="mt-8 scroll-mt-44">
             <h3 className="font-display text-3xl font-bold text-[var(--accent)]">{categoryName(category, lang)}</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {available
+              {menu
                 .filter((item) => item.category === category)
                 .map((item, itemIndex) => {
                   const qty = cart[item.id] ?? 0;
-                  const orderable = item.priceHalalas !== null;
+                  const orderable = item.available && item.priceHalalas !== null;
                   return (
                     <Reveal key={item.id} delay={(itemIndex % 3) * 80} className="h-full">
                     <article
                       id={`item-${item.id}`}
-                      className={`group h-full scroll-mt-48 overflow-hidden rounded-[2rem] border bg-[var(--surface)] transition-all duration-500 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(60,35,10,0.14)] ${
+                      className={`group h-full scroll-mt-48 overflow-hidden rounded-[2rem] border bg-[var(--surface)] transition-all duration-500 ${item.available ? "hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(60,35,10,0.14)]" : "opacity-75"} ${
                         highlightId === item.id
                           ? "border-[#c21440] shadow-[0_0_0_3px_rgba(194,20,64,0.35)]"
                           : "border-[var(--border)] hover:border-[var(--accent)]/60"
                       }`}
                     >
                       <div className="relative bg-gradient-to-b from-[var(--surface-2)] to-[var(--surface)] px-4 pt-4">
-                        <div className="transition-transform duration-500 group-hover:scale-[1.04]">
+                        <div className={`transition-transform duration-500 ${item.available ? "group-hover:scale-[1.04]" : "opacity-50 saturate-50"}`}>
                           <ProductVisual item={item} lang={lang} />
                         </div>
+                        {!item.available ? (
+                          <span className="absolute start-3 top-3 rounded-full bg-red-600 px-3.5 py-1.5 text-sm font-bold text-white shadow">
+                            {t.soldOut}
+                          </span>
+                        ) : null}
                         <button
                           type="button"
                           aria-label={`${itemName(item, lang)} — ${categoryName(item.category, lang)}`}
@@ -1928,7 +1991,7 @@ function MenuView({
                             <button
                               type="button"
                               aria-label={`${t.add} ${itemName(item, lang)} (${categoryName(item.category, lang)})`}
-                              onClick={() => setCart({ ...cart, [item.id]: 1 })}
+                              onClick={(e) => { flyToCart(e.currentTarget); setCart({ ...cart, [item.id]: 1 }); }}
                               className="btn-sheen mt-1 flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-4 py-2.5 font-semibold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
                             >
                               <Plus size={18} /> {t.add}
@@ -1955,15 +2018,20 @@ function MenuView({
                               <button
                                 type="button"
                                 aria-label={`+ ${itemName(item, lang)} (${categoryName(item.category, lang)})`}
-                                onClick={() =>
-                                  setCart({ ...cart, [item.id]: Math.min(20, qty + 1) })
-                                }
+                                onClick={(e) => {
+                                  flyToCart(e.currentTarget);
+                                  setCart({ ...cart, [item.id]: Math.min(20, qty + 1) });
+                                }}
                                 className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition active:scale-90"
                               >
                                 <Plus size={18} />
                               </button>
                             </div>
                           )
+                        ) : !item.available ? (
+                          <span className="mt-1 flex shrink-0 items-center rounded-full bg-red-100 px-4 py-2.5 font-bold text-red-800 dark:bg-red-950 dark:text-red-300">
+                            {t.soldOut}
+                          </span>
                         ) : null}
                       </div>
                     </article>
@@ -1988,11 +2056,19 @@ function MenuView({
         {cartLines.length > 0 ? (
           <ul className="mt-3 space-y-1 text-sm">
             {cartLines.map((line) => (
-              <li key={line.item.id} className="flex justify-between">
+              <li key={line.item.id} className={`flex items-center justify-between gap-2 ${line.item.available ? "" : "font-bold text-red-700 dark:text-red-400"}`}>
                 <span>
                   {itemName(line.item, lang)} ({categoryName(line.item.category, lang)}) × {line.quantity}
+                  {!line.item.available ? (
+                    <>
+                      {" "}<span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800 dark:bg-red-950 dark:text-red-300">{t.soldOut}</span>{" "}
+                      <button type="button" onClick={() => setCart({ ...cart, [line.item.id]: 0 })} className="underline">
+                        {lang === "ar" ? "احذفه" : "Remove"}
+                      </button>
+                    </>
+                  ) : null}
                 </span>
-                <span>{price((line.item.priceHalalas ?? 0) * line.quantity, lang)}</span>
+                <span>{line.item.available ? price((line.item.priceHalalas ?? 0) * line.quantity, lang) : "—"}</span>
               </li>
             ))}
             <li className="flex justify-between border-t border-[var(--border)] pt-2 font-bold">
@@ -2158,7 +2234,7 @@ function MenuView({
                   </span>
                   <span>{lang === "ar" ? "الجلسات الخارجية مفتوحة للجميع دون حجز" : "Outdoor seating is open to everyone, no booking"}</span>
                   {selectedSpot ? (
-                    <span className="ms-auto rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-bold text-[var(--on-accent)]">
+                    <span key={selectedSpot.id} className="animate-pop ms-auto rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-bold text-[var(--on-accent)] shadow">
                       {selectedSpot.label} · {lang === "ar" ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
                     </span>
                   ) : null}
@@ -2231,7 +2307,7 @@ function MenuView({
       {count > 0 ? (
         <div
           aria-hidden={checkoutVisible}
-          className={`cart-bar-bottom fixed inset-x-3 z-40 mx-auto max-w-md transition-all duration-300 ${
+          id="cart-bar" className={`cart-bar-bottom fixed inset-x-3 z-40 mx-auto max-w-md transition-all duration-300 ${
             checkoutVisible
               ? "pointer-events-none translate-y-4 opacity-0"
               : "translate-y-0 opacity-100"
@@ -2348,7 +2424,7 @@ function ProductSheet({
           <X size={19} />
         </button>
         <div className="flex justify-center bg-gradient-to-b from-[var(--surface-2)] to-transparent px-4 pb-2 pt-2">
-          <div className="animate-drift">
+          <div className={`animate-drift ${item.available ? "" : "opacity-50 saturate-50"}`}>
             <ProductVisual item={item} large lang={lang} />
           </div>
         </div>
@@ -2362,16 +2438,21 @@ function ProductSheet({
           {itemDesc(item, lang)}
         </p>
         <p className="mt-2 text-center text-sm text-[var(--dim)]">{t.sheetNote}</p>
+        {!item.available ? (
+          <p className="mt-3 text-center">
+            <span className="rounded-full bg-red-600 px-4 py-1.5 font-bold text-white">{t.soldOut}</span>
+          </p>
+        ) : null}
         <div className="mt-6 flex items-center justify-between gap-4 pb-6">
           <span className="text-2xl font-bold text-[var(--accent)]">
             {item.priceHalalas !== null ? price(item.priceHalalas, lang) : t.askUs}
           </span>
-          {item.priceHalalas !== null ? (
+          {item.available && item.priceHalalas !== null ? (
             qty === 0 ? (
               <button
                 type="button"
                 aria-label={`${t.add} ${itemName(item, lang)}`}
-                onClick={() => onSetQty(1)}
+                onClick={(e) => { flyToCart(e.currentTarget); onSetQty(1); }}
                 className="btn-sheen flex items-center gap-1 rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
               >
                 <Plus size={18} /> {t.add}
@@ -2392,7 +2473,7 @@ function ProductSheet({
                 <button
                   type="button"
                   aria-label={`+ ${itemName(item, lang)}`}
-                  onClick={() => onSetQty(Math.min(20, qty + 1))}
+                  onClick={(e) => { flyToCart(e.currentTarget); onSetQty(Math.min(20, qty + 1)); }}
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition active:scale-90"
                 >
                   <Plus size={18} />

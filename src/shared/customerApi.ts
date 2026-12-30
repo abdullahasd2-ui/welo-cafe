@@ -60,9 +60,8 @@ export const api = {
         query(collection(getDb(), "menuItems"), orderBy("sortOrder", "asc")),
       );
       return {
-        menu: snap.docs
-          .map((d) => toMenuItem(d.id, d.data()))
-          .filter((item) => item.available),
+        // كل الأصناف تظهر للزبون؛ النافد يظهر بعلامة «نفذت الكمية» ولا يُطلب
+        menu: snap.docs.map((d) => toMenuItem(d.id, d.data())),
       };
     } catch (err) {
       throw friendlyError(err, "تعذّر تحميل المنيو، حدّث الصفحة وحاول مجدداً");
@@ -131,7 +130,7 @@ export const api = {
         const snap = await getDoc(doc(db, "menuItems", line.menuItemId));
         const item = snap.exists() ? toMenuItem(snap.id, snap.data()) : null;
         if (!item || !item.available || item.priceHalalas === null) {
-          throw new Error("أحد الأصناف لم يعد متاحاً للطلب، حدّث الصفحة وحاول مجدداً");
+          throw new Error(item ? `«${item.name}» نفذت كميته ولم يعد متاحاً للطلب، احذفه من سلّتك وحاول مجدداً` : "أحد الأصناف لم يعد متاحاً للطلب، حدّث الصفحة وحاول مجدداً");
         }
         const quantity = Math.max(1, Math.min(20, Math.floor(line.quantity)));
         total += item.priceHalalas * quantity;

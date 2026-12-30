@@ -1094,7 +1094,7 @@ function MenuTab({ data, token }: { data: Dashboard; token?: string }) {
     <div className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="leading-7 text-[var(--dim)]">
-          إيقاف صنف نفد اليوم يخفيه من منيو الزبائن فوراً.
+          إيقاف صنف نفدت كميته يبقيه ظاهراً في منيو الزبائن بعلامة «نفذت الكمية» ولا يقدرون يطلبونه.
           {canEdit ? " وتعديل الأسعار وإضافة الأصناف من هنا." : " تعديل الأسعار للمشرف والمدير."}
         </p>
         {canEdit ? (
@@ -1129,7 +1129,7 @@ function MenuTab({ data, token }: { data: Dashboard; token?: string }) {
                       </p>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.available ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
-                      {item.available ? "متاح" : "نفد / موقوف"}
+                      {item.available ? "متاح" : "نفذت الكمية"}
                     </span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -1139,7 +1139,7 @@ function MenuTab({ data, token }: { data: Dashboard; token?: string }) {
                       onClick={() => toggle.mutation.mutate({ id: item.id, available: !item.available })}
                       className={item.available ? btnDanger : btnPrimary}
                     >
-                      {item.available ? "إيقاف — نفد اليوم" : "إعادة تفعيل"}
+                      {item.available ? "نفذت الكمية" : "إعادة تفعيل — متاح"}
                     </button>
                     {canEdit ? (
                       <button type="button" onClick={() => { setEditing(item); setAdding(false); }} className={btnGhost}>
@@ -1214,7 +1214,7 @@ function MenuItemForm({
       </label>
       <label className="flex items-center gap-2 text-sm font-bold">
         <input type="checkbox" aria-label="الصنف متاح للطلب" checked={available} onChange={(e) => setAvailable(e.target.checked)} className="h-5 w-5 accent-[#b45309]" />
-        متاح للطلب
+        متاح للطلب (بدونها يظهر «نفذت الكمية»)
       </label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={mutation.isPending} className={btnPrimary}>
