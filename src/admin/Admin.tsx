@@ -153,7 +153,7 @@ export function AdminView() {
   const [password, setPassword] = useState("");
   const [bootName, setBootName] = useState("");
   const [loginError, setLoginError] = useState("");
-  const [tab, setTab] = useState<"orders" | "reservations" | "menu" | "reports" | "staff" | "audit">("orders");
+  const [tab, setTab] = useState<"orders" | "menu" | "reports" | "staff" | "audit">("orders");
   const [sound, setSound] = useState(true);
   const [alert, setAlert] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -348,7 +348,6 @@ export function AdminView() {
   const actor = data.actor;
   const tabs: { key: typeof tab; label: string; badge?: number }[] = [
     { key: "orders", label: "إدارة الطلبات", badge: data.stats.newOrders },
-    { key: "reservations", label: "الطاولات والحجوزات", badge: data.stats.pendingReservations },
     { key: "menu", label: "المنيو" },
     { key: "reports", label: "التقارير" },
     ...(actor.role === "manager" ? [{ key: "staff" as const, label: "الموظفون" }] : []),
@@ -400,7 +399,7 @@ export function AdminView() {
           وبارزاً بعدّاد الطلبات الجديدة، وتُفتح الإدارة عليه افتراضياً.
           شبكة ثابتة حتى تظهر كل التبويبات على الجوال والآيباد دون قص. */}
       <nav aria-label="أقسام الإدارة" className="mt-6">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
           {tabs.map((item) => (
             <button
               key={item.key}
@@ -417,7 +416,6 @@ export function AdminView() {
               }`}
             >
               {item.key === "orders" ? <ClipboardList size={20} aria-hidden /> : null}
-              {item.key === "reservations" ? <CalendarCheck size={19} aria-hidden /> : null}
               <span>{item.label}</span>
               {item.key === "orders" ? (
                 <span
@@ -463,8 +461,7 @@ export function AdminView() {
         <SeedBanner menuCount={data.menu.length} spotsCount={data.spots.length} />
       ) : null}
 
-      {tab === "orders" ? <OrdersTab data={data} token={token} now={now} /> : null}
-      {tab === "reservations" ? <ReservationsTab data={data} token={token} now={now} role={actor.role} /> : null}
+      {tab === "orders" ? <OrdersTab data={data} token={token} now={now} role={actor.role} /> : null}
       {tab === "menu" ? <MenuTab data={data} token={token} /> : null}
       {tab === "reports" ? <ReportsTab data={data} /> : null}
       {tab === "staff" && actor.role === "manager" ? <StaffTab data={data} token={token} /> : null}
@@ -566,7 +563,7 @@ function NotesBlock({
   );
 }
 
-function OrdersTab({ data, token, now }: { data: Dashboard; token?: string; now: number }) {
+function OrdersTab({ data, token, now, role }: { data: Dashboard; token?: string; now: number; role: Role }) {
   const [filter, setFilter] = useState<"active" | Order["status"] | "all">("active");
   const [search, setSearch] = useState("");
   const [todayOnly, setTodayOnly] = useState(false);
@@ -608,6 +605,14 @@ function OrdersTab({ data, token, now }: { data: Dashboard; token?: string; now:
         >
           {data.stats.newOrders} طلب جديد بانتظار الإجراء
         </span>
+        {data.stats.pendingReservations > 0 ? (
+          <a
+            href="#today-reservations"
+            className="animate-alert-pulse rounded-full bg-[#c21440] px-3 py-1 text-sm font-bold text-white"
+          >
+            {data.stats.pendingReservations} حجز محلي بانتظار التأكيد ↓
+          </a>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {filters.map((item) => (
@@ -655,6 +660,11 @@ function OrdersTab({ data, token, now }: { data: Dashboard; token?: string; now:
           ))}
         </div>
       )}
+
+      {/* الحجوزات والأماكن مدمجة هنا: طلب المحلي يحجز مكانه مع الطلب،
+          فلا حاجة لصفحة منفصلة — كل شيء في مكان واحد. */}
+      <ReservationsSection data={data} token={token} now={now} />
+      <SpotsSection data={data} token={token} role={role} now={now} />
     </div>
   );
 }
@@ -830,10 +840,14 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
   );
 }
 
-function ReservationsTab({ data, token, now, role }: { data: Dashboard; token?: string; now: number; role: Role }) {
-  const [filter, setFilter] = useState<"active" | Reservation["status"] | "all">("active");
+function ReservationsSection({ data, token, now }: { data: Dashboard; token?: string; now: number }) {
+  const [filter, setFilter] = useState<"today" | "active" | Reservation["status"] | "all">("today");
   const [search, setSearch] = useState("");
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" });
+  const todayStr = dayFmt.format(new Date(now));
+  const tomorrowStr = dayFmt.format(new Date(now + 86400000));
   const filters: { key: typeof filter; label: string }[] = [
+    { key: "today", label: "اليوم وبكرا" },
     { key: "active", label: "قيد العمل" },
     { key: "pending", label: "بانتظار التأكيد" },
     { key: "confirmed", label: "مؤكد" },
@@ -842,19 +856,32 @@ function ReservationsTab({ data, token, now, role }: { data: Dashboard; token?: 
     { key: "rejected", label: "مرفوض" },
     { key: "all", label: "الكل" },
   ];
-  const reservations = data.reservations.filter((r) => {
-    if (filter === "active" && !["pending", "confirmed", "seated"].includes(r.status)) return false;
-    if (filter !== "active" && filter !== "all" && r.status !== filter) return false;
-    const q = search.trim();
-    if (q && !`${r.code} ${r.customerName} ${r.phone} ${r.date}`.includes(q)) return false;
-    return true;
-  });
+  const reservations = data.reservations
+    .filter((r) => {
+      if (filter === "today") {
+        if (r.date !== todayStr && r.date !== tomorrowStr) return false;
+        if (!["pending", "confirmed", "seated"].includes(r.status)) return false;
+      }
+      if (filter === "active" && !["pending", "confirmed", "seated"].includes(r.status)) return false;
+      if (filter !== "today" && filter !== "active" && filter !== "all" && r.status !== filter) return false;
+      const q = search.trim();
+      if (q && !`${r.code} ${r.customerName} ${r.phone} ${r.date}`.includes(q)) return false;
+      return true;
+    })
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   return (
-    <div className="mt-6">
-      <SpotsSection data={data} token={token} role={role} />
-      <h3 className="font-display mt-10 text-2xl font-bold">الحجوزات</h3>
+    <section id="today-reservations" aria-label="حجوزات المحلي" className="mt-12 scroll-mt-6">
+      <h3 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
+        <CalendarCheck size={24} aria-hidden className="text-[var(--accent)]" />
+        حجوزات المحلي — اليوم وبكرا
+        {data.stats.pendingReservations > 0 ? (
+          <span className="animate-alert-pulse rounded-full bg-[#c21440] px-3 py-1 text-sm font-bold text-white">
+            {data.stats.pendingReservations} بانتظار التأكيد
+          </span>
+        ) : null}
+      </h3>
       <p className="mt-1 text-sm text-[var(--dim)]">
-        اقبل الحجز أو ارفضه بسبب، أو غيّر مكانه ووقته من زر «تعديل المكان والوقت» داخل بطاقة الحجز.
+        حجز المكان يأتي مع طلب المحلي نفسه. أكّد الحجز أو ارفضه بسبب، أو غيّر مكانه ووقته من زر «تعديل المكان والوقت» داخل بطاقته.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {filters.map((item) => (
@@ -882,7 +909,7 @@ function ReservationsTab({ data, token, now, role }: { data: Dashboard; token?: 
         </span>
       </div>
       {reservations.length === 0 ? (
-        <p className="py-16 text-center text-[var(--dim)]">لا حجوزات في هذا العرض الآن.</p>
+        <p className="py-10 text-center text-[var(--dim)]">لا حجوزات في هذا العرض الآن.</p>
       ) : (
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
           {reservations.map((r) => (
@@ -890,7 +917,7 @@ function ReservationsTab({ data, token, now, role }: { data: Dashboard; token?: 
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -1428,35 +1455,70 @@ const SPOT_KIND_AR: Record<Dashboard["spots"][number]["kind"], string> = {
   sofa: "كنب / جلسة", table: "طاولة", chair: "كرسي", counter: "بار",
 };
 
-function SpotsSection({ data, token, role }: { data: Dashboard; token?: string; role: Role }) {
+function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: string; role: Role; now: number }) {
+  const [open, setOpen] = useState(false);
   const active = data.spots.filter((spot) => spot.active);
   const totalSeats = active.reduce((sum, spot) => sum + spot.capacity, 0);
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(now));
+  const todayBookings = data.reservations.filter(
+    (r) => r.date === todayStr && ["pending", "confirmed", "seated"].includes(r.status),
+  );
+  const bookedSpotIds = new Set(todayBookings.map((r) => r.spotId).filter(Boolean));
   return (
-    <section aria-label="الطاولات وأماكن الحجز">
-      <h3 className="font-display text-2xl font-bold">الطاولات وأماكن الحجز</h3>
-      <p className="mt-1 max-w-2xl leading-7 text-[var(--dim)]">
-        كل الأماكن التي يراها الزبون في نموذج المكان ويحجز منها: {data.spots.length} مكاناً،
-        منها {active.length} قابل للحجز بسعة إجمالية {totalSeats} مقعداً.
-        {role === "manager"
-          ? " عدّل اسم أي مكان أو سعته، أو أوقفه مؤقتاً فيختفي من النموذج."
-          : " التفعيل والإيقاف وتعديل السعة بيد المدير."}
-        {" "}الجلسات الخارجية مفتوحة للجميع دون حجز ولا تظهر هنا.
-      </p>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {data.spots.map((spot) => (
-          <SpotCard key={spot.id} spot={spot} token={token} readOnly={role !== "manager"} />
-        ))}
+    <section aria-label="الأماكن والطاولات" className="mt-12">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-2xl font-bold">الأماكن والطاولات</h3>
+        <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm font-bold text-[var(--dim)]">
+          {active.length} مكان مفعّل · {totalSeats} مقعد · {bookedSpotIds.size} محجوز اليوم
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={`${btnGhost} ms-auto`}
+        >
+          {open ? "إخفاء الأماكن" : "عرض الأماكن وحالتها اليوم"}
+        </button>
       </div>
+      {open ? (
+        <>
+          <p className="mt-2 max-w-2xl leading-7 text-[var(--dim)]">
+            الأماكن التي يختار منها زبون المحلي مع طلبه.
+            {role === "manager"
+              ? " أوقف أي مكان مؤقتاً فيختفي من النموذج، أو عدّل اسمه وسعته."
+              : " التفعيل والإيقاف وتعديل السعة بيد المدير."}
+            {" "}الجلسات الخارجية مفتوحة للجميع دون حجز ولا تظهر هنا.
+          </p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {data.spots.map((spot) => (
+              <SpotCard
+                key={spot.id}
+                spot={spot}
+                token={token}
+                readOnly={role !== "manager"}
+                bookings={todayBookings
+                  .filter((r) => r.spotId === spot.id)
+                  .sort((a, b) => a.time.localeCompare(b.time))}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
 
-function SpotCard({ spot, token, readOnly }: { spot: Dashboard["spots"][number]; token?: string; readOnly?: boolean }) {
+function SpotCard({ spot, token, readOnly, bookings }: { spot: Dashboard["spots"][number]; token?: string; readOnly?: boolean; bookings: Reservation[] }) {
   const [label, setLabel] = useState(spot.label);
   const [capacity, setCapacity] = useState(spot.capacity);
   const [active, setActive] = useState(spot.active);
-  const { mutation, error } = useAdminMutation(() =>
-    api.adminSaveSpot({ id: spot.id, label: label.trim(), capacity, active }),
+  const { mutation, error } = useAdminMutation(
+    (args?: { active: boolean }) =>
+      api.adminSaveSpot(
+        args
+          ? { id: spot.id, label: spot.label, capacity: spot.capacity, active: args.active }
+          : { id: spot.id, label: label.trim(), capacity, active },
+      ),
   );
   const dirty = label !== spot.label || capacity !== spot.capacity || active !== spot.active;
   return (
@@ -1472,6 +1534,32 @@ function SpotCard({ spot, token, readOnly }: { spot: Dashboard["spots"][number];
           {spot.active ? "قابل للحجز" : "موقوف"}
         </span>
       </div>
+      {!spot.active ? (
+        <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">موقوف — لا يظهر للزبائن</p>
+      ) : bookings.length === 0 ? (
+        <p className="mt-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">متاح اليوم — لا حجوزات</p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-sm font-semibold">
+          {bookings.map((r) => (
+            <li key={r.id} className="rounded-xl bg-[var(--surface-2)] px-2.5 py-1.5">
+              محجوز {timeLabel(r.time)} · {r.customerName} · {RES_STATUS_AR[r.status]}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!readOnly ? (
+        <button
+          type="button"
+          disabled={mutation.isPending}
+          onClick={() => {
+            setActive(!spot.active);
+            mutation.mutate({ active: !spot.active });
+          }}
+          className={`${btnGhost} mt-3 w-full justify-center`}
+        >
+          {spot.active ? "إيقاف المكان مؤقتاً" : "تفعيل المكان"}
+        </button>
+      ) : null}
       <label className="mt-3 block text-sm font-bold">
         الاسم
         <input maxLength={60} disabled={readOnly} aria-label={`اسم ${spot.label}`} className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} />
