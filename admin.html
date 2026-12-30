@@ -3,14 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f0c09" />
     <script>
-      // الإدارة تتبع إعداد النظام كما كانت
-      document.documentElement.dataset.theme = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches
-        ? "dark"
-        : "light";
+      // الإدارة داكنة دائماً مثل الوضع الليلي في موقع الزبائن
+      document.documentElement.dataset.theme = "dark";
     </script>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/logo.jpg" />
