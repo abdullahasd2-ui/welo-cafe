@@ -528,10 +528,9 @@ type Pt = { x: number; y: number; depth: number };
 type ViewState = { yaw: number; pitch: number; zoom: number; tx: number; ty: number };
 
 const PRESETS: { key: string; ar: string; en: string; view: ViewState }[] = [
-  { key: "all", ar: "المكان كاملاً", en: "Whole place", view: { yaw: 0.3, pitch: 0.94, zoom: 1, tx: 9.6, ty: 13 } },
-  { key: "bar", ar: "البار والتحضير", en: "Bar & brew", view: { yaw: 0.42, pitch: 0.8, zoom: 2.1, tx: 12.4, ty: 3.2 } },
-  { key: "seats", ar: "الجلسات والبنش", en: "Seating & bench", view: { yaw: 0.55, pitch: 0.88, zoom: 1.7, tx: 9.5, ty: 13.5 } },
-  { key: "cream", ar: "الكنب الكريمي", en: "Cream lounge", view: { yaw: 2.35, pitch: 0.85, zoom: 1.9, tx: 7, ty: 22.8 } },
+  { key: "all", ar: "الكل", en: "All", view: { yaw: 0.3, pitch: 0.94, zoom: 1, tx: 9.6, ty: 13 } },
+  { key: "bar", ar: "البار", en: "Bar", view: { yaw: 0.42, pitch: 0.8, zoom: 2.1, tx: 12.4, ty: 3.2 } },
+  { key: "seats", ar: "الجلسات", en: "Seating", view: { yaw: 0.55, pitch: 0.88, zoom: 1.7, tx: 9.5, ty: 13.5 } },
 ];
 
 export function FloorPlan({
@@ -555,6 +554,18 @@ export function FloorPlan({
   const drawRef = useRef<() => void>(() => undefined);
   const animateRef = useRef<(view: ViewState) => void>(() => undefined);
   const [preset, setPreset] = useState("all");
+  // تلميح أول مرة فقط: يختفي مع أول تفاعل ولا يعود
+  const [showHint, setShowHint] = useState(() => {
+    try { return window.localStorage.getItem("welo-plan-hint-seen") !== "1"; }
+    catch { return true; }
+  });
+  const dismissHintRef = useRef(() => undefined as void);
+  dismissHintRef.current = () => {
+    setShowHint((v) => {
+      if (v) { try { window.localStorage.setItem("welo-plan-hint-seen", "1"); } catch { /* ignore */ } }
+      return false;
+    });
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1065,6 +1076,7 @@ export function FloorPlan({
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      dismissHintRef.current();
       stopInertia();
       velYaw = 0; velPitch = 0;
       canvas.setPointerCapture(e.pointerId);
@@ -1138,6 +1150,7 @@ export function FloorPlan({
       ensure();
     };
     const onWheel = (e: WheelEvent) => {
+      dismissHintRef.current();
       e.preventDefault();
       const st = stateRef.current;
       const zoom = Math.min(3.2, Math.max(0.6, st.zoom * Math.exp(-e.deltaY * 0.0016)));
@@ -1165,6 +1178,7 @@ export function FloorPlan({
 
   useEffect(() => {
     drawRef.current();
+    if (selectedId) dismissHintRef.current();
   }, [spots, selectedId, lang]);
 
   const zoomBy = (f: number) => {
@@ -1172,68 +1186,122 @@ export function FloorPlan({
     animateRef.current({ ...st, zoom: Math.min(3.2, Math.max(0.6, st.zoom * f)) });
   };
 
+  const selectedSpot = spots.find((spot) => spot.id === selectedId) ?? null;
+  const ar = lang === "ar";
+
   return (
-    <div className="relative overflow-hidden rounded-[1.8rem] ring-1 ring-black/30">
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={lang === "ar"
-          ? "نموذج هندسي تفاعلي لمكان Welo كاملاً: بار القهوة ومكان التحضير، كراسي النافذة الخمسة، البنش الأسود، أربع جلسات كنب داكن والكنب الكريمي. اسحب للتدوير وقرّب بإصبعين واضغط على الكنب أو الكرسي أو الطاولة لاختياره، والرقم على كل مكان هو عدد مقاعده"
-          : "Interactive architectural model of the whole Welo place: coffee bar and brew station, five window chairs, black bench, four dark sofa lounges and cream sofa. Drag to rotate, pinch to zoom, tap a sofa, chair or table to choose it; the number on each spot is its seat count"}
-        className="block h-[540px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
-      />
-      <div className="absolute inset-x-3 top-3 flex flex-wrap gap-1.5">
-        {PRESETS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            aria-pressed={preset === item.key}
-            onClick={() => {
-              setPreset(item.key);
-              animateRef.current({ ...item.view });
-            }}
-            className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold backdrop-blur transition active:scale-95 ${
-              preset === item.key
-                ? "bg-[#d97706] text-white shadow"
-                : "bg-black/55 text-[#f7f1e3] hover:bg-black/75"
-            }`}
-          >
-            {lang === "ar" ? item.ar : item.en}
+    <div>
+      <div className="relative overflow-hidden rounded-[1.8rem] ring-1 ring-black/30">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={ar
+            ? "نموذج هندسي تفاعلي لمكان Welo كاملاً. اسحب بإصبع واحد للتدوير واضغط مكانك لاختياره، والرقم على كل مكان هو عدد مقاعده. أو اختر من قائمة الأماكن تحت النموذج"
+            : "Interactive model of the whole Welo place. Drag with one finger to rotate and tap your spot to choose it; the number on each spot is its seat count. Or pick from the list below the model"}
+          className="block h-[480px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
+        />
+
+        {/* أزرار العرض: كبيرة وواضحة دائماً */}
+        <div className="absolute inset-x-3 top-3 flex flex-wrap gap-2">
+          {PRESETS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-pressed={preset === item.key}
+              onClick={() => {
+                dismissHintRef.current();
+                setPreset(item.key);
+                animateRef.current({ ...item.view });
+              }}
+              className={`flex min-h-12 items-center rounded-full px-6 text-base font-bold backdrop-blur transition active:scale-95 ${
+                preset === item.key
+                  ? "bg-[#d97706] text-white shadow-lg"
+                  : "bg-black/65 text-[#f7f1e3] hover:bg-black/80"
+              }`}
+            >
+              {ar ? item.ar : item.en}
+            </button>
+          ))}
+        </div>
+
+        {/* التكبير وإعادة العرض: أهداف لمس كبيرة */}
+        <div className="absolute end-3 top-[4.75rem] flex flex-col items-end gap-2">
+          <button type="button" aria-label={ar ? "تكبير" : "Zoom in"}
+            onClick={() => { dismissHintRef.current(); zoomBy(1.25); }}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-black/65 text-2xl font-bold text-white backdrop-blur transition active:scale-90">+</button>
+          <button type="button" aria-label={ar ? "تصغير" : "Zoom out"}
+            onClick={() => { dismissHintRef.current(); zoomBy(0.8); }}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-black/65 text-2xl font-bold text-white backdrop-blur transition active:scale-90">−</button>
+          <button type="button"
+            onClick={() => { dismissHintRef.current(); setPreset("all"); animateRef.current({ ...PRESETS[0]!.view }); }}
+            className="flex min-h-12 items-center gap-1.5 rounded-full bg-black/65 px-4 text-sm font-bold text-white backdrop-blur transition active:scale-95">
+            <span aria-hidden className="text-base">⌂</span>
+            {ar ? "إعادة العرض" : "Reset view"}
           </button>
-        ))}
+        </div>
+
+        {/* تلميح أول مرة: يختفي مع أول تفاعل */}
+        {showHint ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+            <div className="flex max-w-sm flex-col items-center gap-3 rounded-[1.6rem] bg-black/70 px-6 py-5 text-center shadow-2xl ring-1 ring-[#f0c75e]/50 backdrop-blur-md">
+              <span aria-hidden className="flex items-center gap-4 text-[#f0c75e]">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 12H3m0 0 3-3M3 12l3 3M16 12h5m0 0-3-3m3 3-3 3" />
+                </svg>
+                <svg width="30" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 11.5V5a1.5 1.5 0 0 1 3 0v5m0-6.5a1.5 1.5 0 0 1 3 0V10m0-4.5a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L2.6 13a1.6 1.6 0 0 1 2.5-1.9L6 12V7a1.5 1.5 0 0 1 3 0" />
+                </svg>
+              </span>
+              <p className="text-lg font-bold leading-8 text-[#f7f1e3]">
+                {ar ? "اسحب للتدوير · اضغط مكانك لاختياره" : "Drag to rotate · tap your spot to choose it"}
+              </p>
+              <p className="text-sm font-semibold text-[#f7f1e3]/75">
+                {ar ? "الرقم على كل مكان = عدد مقاعده" : "The number on each spot is its seat count"}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {/* دليل الألوان */}
+        <div className="pointer-events-none absolute bottom-3 start-3 flex flex-wrap gap-1.5 text-[13px] font-bold">
+          <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
+            <span className="h-3 w-3 rounded-full bg-[#4d7c0f] ring-2 ring-white/90" />
+            {ar ? "متاح" : "Available"}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
+            <span className="h-3 w-3 rounded-full bg-[#b91c1c] ring-2 ring-white/90" />
+            {ar ? "محجوز" : "Booked"}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
+            <span className="h-3 w-3 rounded-full bg-[#d97706] ring-2 ring-[#f0c75e]" />
+            {ar ? "مكانك المختار" : "Your spot"}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[#f7f1e3] backdrop-blur">
+            <span className="h-3 w-4 rounded-sm border-2 border-dashed border-lime-300/80" />
+            {ar ? "خارجي دون حجز" : "Outdoor, no booking"}
+          </span>
+        </div>
       </div>
-      <div className="absolute end-3 top-16 flex flex-col gap-2">
-        <button type="button" aria-label={lang === "ar" ? "تقريب النموذج" : "Zoom in"} onClick={() => zoomBy(1.22)}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-xl font-bold text-white backdrop-blur transition active:scale-90">+</button>
-        <button type="button" aria-label={lang === "ar" ? "إبعاد النموذج" : "Zoom out"} onClick={() => zoomBy(0.82)}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-xl font-bold text-white backdrop-blur transition active:scale-90">−</button>
-        <button type="button" aria-label={lang === "ar" ? "إعادة ضبط النموذج" : "Reset view"}
-          onClick={() => { setPreset("all"); animateRef.current({ ...PRESETS[0]!.view }); }}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-sm font-bold text-white backdrop-blur transition active:scale-90">⌂</button>
-      </div>
-      <div className="pointer-events-none absolute bottom-14 start-3 flex flex-wrap gap-1.5 text-[12px] font-bold">
-        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#4d7c0f] ring-2 ring-white/90" />
-          {lang === "ar" ? "متاح" : "Available"}
-        </span>
-        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#b91c1c] ring-2 ring-white/90" />
-          {lang === "ar" ? "محجوز" : "Booked"}
-        </span>
-        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#d97706] ring-2 ring-[#f0c75e]" />
-          {lang === "ar" ? "مكانك المختار" : "Your spot"}
-        </span>
-        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
-          <span className="h-2.5 w-4 rounded-sm border-2 border-dashed border-lime-300/80" />
-          {lang === "ar" ? "خارجي دون حجز" : "Outdoor, no booking"}
-        </span>
-      </div>
-      <p className="pointer-events-none absolute inset-x-3 bottom-3 rounded-full bg-black/60 px-4 py-2 text-center text-[13px] font-semibold text-[#f7f1e3] backdrop-blur">
-        {lang === "ar"
-          ? "الرقم على كل مكان = عدد مقاعده · اسحب للتدوير · قرّب بإصبعين · اضغط الكنب أو الكرسي أو الطاولة لاختياره"
-          : "The number on each spot is its seat count · drag to rotate · pinch to zoom · tap to choose"}
-      </p>
+
+      {/* شريط تأكيد الاختيار تحت النموذج */}
+      {selectedSpot ? (
+        <div
+          key={selectedSpot.id}
+          role="status"
+          className="animate-pop mt-3 flex min-h-14 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full bg-[#4d7c0f] px-5 py-3 text-center text-base font-bold text-white shadow-lg"
+        >
+          <span>{ar ? "تم اختيار مكانك ✓" : "Your spot is chosen ✓"}</span>
+          <span className="opacity-90">
+            {selectedSpot.label} · {ar ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
+          </span>
+        </div>
+      ) : (
+        <p className="mt-3 flex min-h-14 items-center justify-center rounded-full border-2 border-dashed border-[var(--border)] px-5 py-3 text-center text-base font-bold text-[var(--dim)]">
+          {ar
+            ? "اضغط مكانك في النموذج أو اختره من القائمة تحت"
+            : "Tap your spot on the model, or pick it from the list below"}
+        </p>
+      )}
     </div>
   );
 }

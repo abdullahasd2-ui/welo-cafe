@@ -112,7 +112,7 @@ const STR = {
     name: "الاسم", namePh: "اسمك الكريم", phone: "رقم الجوال",
     fulfillment: "محلي أو سفري؟", pickup: "سفري", dineIn: "محلي",
     dineInTitle: "اختر مكانك مع طلبك",
-    dineInSub: "طلبك محلي: اختر التاريخ والوقت ومكان جلوسك من نموذج المكان، وبيُحجز لك مع الطلب نفسه.",
+    dineInSub: "طلبك محلي: اختر اليوم أو بكرا والوقت، ثم اضغط مكان جلوسك في النموذج أو اختره من القائمة، وبيُحجز لك مع الطلب نفسه.",
     errSpot: "اختر مكانك من نموذج المكان أولاً عشان نجهّز طلبك محلي",
     spotTaken: "محجوز في هذا الوقت", spotFree: "متاح", spotYours: "اختيارك",
     loadingSpots: "نجهّز نموذج المكان…", noSpots: "أماكن الجلوس غير متاحة للحجز حالياً، اختر سفري أو كلّمنا واتساب.",
@@ -182,7 +182,7 @@ const STR = {
     name: "Name", namePh: "Your name", phone: "Mobile number",
     fulfillment: "Dine-in or takeaway?", pickup: "Takeaway", dineIn: "Dine-in",
     dineInTitle: "Pick your seat with your order",
-    dineInSub: "Dine-in: choose the date, time and your seat on the model — it is reserved for you with this very order.",
+    dineInSub: "Dine-in: pick today or tomorrow and a time, then tap your seat on the model or choose it from the list — it is reserved for you with this very order.",
     errSpot: "Choose your seat on the model first so we can prepare your dine-in order",
     spotTaken: "Booked at this time", spotFree: "Available", spotYours: "Your choice",
     loadingSpots: "Preparing the place model…", noSpots: "Seating is not bookable right now — choose takeaway or message us on WhatsApp.",
@@ -2285,53 +2285,62 @@ function MenuView({
                     }}
                   />
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold text-[var(--dim)]">
-                  <span className="flex items-center gap-1.5">
-                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#4d7c0f] ring-2 ring-white" />
-                    {t.spotFree}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#b91c1c] ring-2 ring-white" />
-                    {t.spotTaken}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#d97706] ring-2 ring-white" />
-                    {t.spotYours}
-                  </span>
-                  <span>{lang === "ar" ? "الجلسات الخارجية مفتوحة للجميع دون حجز" : "Outdoor seating is open to everyone, no booking"}</span>
-                  {selectedSpot ? (
-                    <span key={selectedSpot.id} className="btn-gold animate-pop ms-auto rounded-full px-4 py-2 font-bold">
-                      {selectedSpot.label} · {lang === "ar" ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label={lang === "ar" ? "أماكن الجلوس" : "Seating spots"}>
-                  {dineSpots.map((spot) => {
-                    const selected = selectedSpot?.id === spot.id;
-                    return (
-                      <button
-                        key={spot.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        aria-label={`${spot.label}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
-                        disabled={spot.booked}
-                        onClick={() => {
-                          setSelectedSpot(spot);
-                          setError("");
-                        }}
-                        className={`rounded-full border-2 px-4 py-2.5 text-sm font-bold transition-all duration-300 active:scale-95 ${
-                          selected
-                            ? "btn-gold animate-pop border-transparent"
-                            : spot.booked
-                              ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] text-[var(--dim)] line-through opacity-60"
-                              : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-                        }`}
-                      >
-                        {spot.label} · {lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}
-                      </button>
-                    );
-                  })}
+                {/* بديل بسيط عن النموذج: قائمة أماكن ببطاقات كبيرة */}
+                <div className="mt-6">
+                  <h5 className="font-display text-xl font-bold">
+                    {lang === "ar" ? "أو اختر من القائمة" : "Or pick from the list"}
+                  </h5>
+                  <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
+                    {lang === "ar"
+                      ? "اضغط أي مكان متاح وبيُختار لك مباشرة. الجلسات الخارجية مفتوحة للجميع دون حجز."
+                      : "Tap any available spot and it is chosen for you. Outdoor seating is open to everyone, no booking."}
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={lang === "ar" ? "أماكن الجلوس" : "Seating spots"}>
+                    {dineSpots.map((spot) => {
+                      const selected = selectedSpot?.id === spot.id;
+                      return (
+                        <button
+                          key={spot.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          aria-label={`${spot.label} — ${lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
+                          disabled={spot.booked}
+                          onClick={() => {
+                            setSelectedSpot(spot);
+                            setDineGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
+                            setError("");
+                          }}
+                          className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-start transition-all duration-300 active:scale-[0.97] ${
+                            selected
+                              ? "btn-gold animate-pop border-transparent shadow-lg"
+                              : spot.booked
+                                ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] opacity-55"
+                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                          }`}
+                        >
+                          <span className={`text-base font-bold leading-6 ${spot.booked && !selected ? "text-[var(--dim)]" : ""}`}>
+                            {spot.label}
+                          </span>
+                          {selected ? (
+                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/20 px-3 py-1 text-sm font-bold">
+                              <Check size={16} aria-hidden />
+                              {lang === "ar" ? "مختار" : "Chosen"}
+                            </span>
+                          ) : spot.booked ? (
+                            <span className="shrink-0 rounded-full bg-[#b91c1c] px-3 py-1 text-sm font-bold text-white">
+                              {lang === "ar" ? "محجوز" : "Booked"}
+                            </span>
+                          ) : (
+                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#4d7c0f]/15 px-3 py-1 text-sm font-bold text-[#4d7c0f] dark:text-lime-300">
+                              <Users size={15} aria-hidden />
+                              {lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </>
             )}
