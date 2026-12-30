@@ -1044,10 +1044,10 @@ export const api = {
   },
 
   /**
-   * زرع المنيو الرسمي (٢١) وأماكن الحجز (١٧) — الناقص فقط، بلا كتابة فوق
-   * الموجود، مع مزامنة تصحيح التوزيع (2026-12-30): جلسات الكنب الداكن
-   * الأربع سعتها ٥، والطاولة الجماعية غير الموجودة تُلغى تفعيلها.
-   * لا يمس تعديلات المدير على المنيو أو أسماء الأماكن.
+   * زرع المنيو الرسمي (٢١) وأماكن الحجز (١٧) — الناقص يُضاف، مع مزامنة
+   * التوزيع والتسمية (2026-12-30): الأماكن مرقّمة W1…W17 مع وصفها
+   * وسعتها، جلسات الكنب الداكن الأربع سعتها ٥، والطاولة الجماعية غير
+   * الموجودة تُلغى تفعيلها. لا يمس المنيو ولا تفعيل الأماكن.
    */
   async seedInitialData(): Promise<{
     menuAdded: number; spotsAdded: number; spotsUpdated: number; spotsDeactivated: number;
@@ -1085,13 +1085,11 @@ export const api = {
           updatedAt: serverTimestamp(),
         });
         spotsAdded++;
-      } else if (
-        (spot.id === "dark-sofa-1" || spot.id === "dark-sofa-2") &&
-        existing.capacity !== 5
-      ) {
-        // تصحيح السعة فقط، دون مس اسم المكان أو تفعيله الذي عدّله المدير
+      } else if (existing.label !== spot.label || existing.capacity !== spot.capacity) {
+        // مزامنة التسمية W + الرقم والسعة فقط، دون مس التفعيل
         batch.update(doc(db, "spots", spot.id), {
-          capacity: 5,
+          label: spot.label,
+          capacity: spot.capacity,
           updatedAt: serverTimestamp(),
         });
         spotsUpdated++;
@@ -1109,7 +1107,7 @@ export const api = {
       auditInBatch(
         batch, actor, "seed", "",
         "زرع/مزامنة البيانات الأولية",
-        `منيو +${menuAdded} · أماكن +${spotsAdded} · سعة مصححة ${spotsUpdated} · موقوف ${spotsDeactivated}`,
+        `منيو +${menuAdded} · أماكن +${spotsAdded} · تسمية/سعة محدثة ${spotsUpdated} · موقوف ${spotsDeactivated}`,
       );
       await batch.commit().catch((err) => {
         throw adminFriendlyError(err, "تعذّر زرع/مزامنة البيانات الأولية");

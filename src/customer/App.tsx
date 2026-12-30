@@ -34,7 +34,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "../shared/customerApi";
-import type { MenuItem } from "../shared/types";
+import { seatsText, spotCode, spotDesc, type MenuItem } from "../shared/types";
 import logoImg from "../shared/assets/logo.jpg";
 import visitImg from "../shared/assets/visit-entrance.jpg";
 import filmMp4 from "../shared/assets/welo-film.mp4";
@@ -2304,7 +2304,7 @@ function MenuView({
                           type="button"
                           role="radio"
                           aria-checked={selected}
-                          aria-label={`${spot.label} — ${lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
+                          aria-label={`${spot.label} — ${seatsText(spot.capacity, lang)}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
                           disabled={spot.booked}
                           onClick={() => {
                             setSelectedSpot(spot);
@@ -2319,8 +2319,10 @@ function MenuView({
                                 : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
                           }`}
                         >
-                          <span className={`text-base font-bold leading-6 ${spot.booked && !selected ? "text-[var(--dim)]" : ""}`}>
-                            {spot.label}
+                          <span className={`leading-6 ${spot.booked && !selected ? "text-[var(--dim)]" : ""}`}>
+                            <span dir="ltr" className="block text-2xl font-black tracking-wide">{spotCode(spot.label)}</span>
+                            <span className="block text-sm font-semibold opacity-80">{spotDesc(spot.label)}</span>
+                            <span className="block text-sm font-bold">{seatsText(spot.capacity, lang)}</span>
                           </span>
                           {selected ? (
                             <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/20 px-3 py-1 text-sm font-bold">
@@ -2334,7 +2336,7 @@ function MenuView({
                           ) : (
                             <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#4d7c0f]/15 px-3 py-1 text-sm font-bold text-[#4d7c0f] dark:text-lime-300">
                               <Users size={15} aria-hidden />
-                              {lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}
+                              {lang === "ar" ? "متاح" : "Available"}
                             </span>
                           )}
                         </button>

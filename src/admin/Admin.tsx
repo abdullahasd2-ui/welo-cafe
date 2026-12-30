@@ -6,7 +6,7 @@ import {
   Users, Volume2, X,
 } from "lucide-react";
 import { api } from "../shared/adminApi";
-import type { Dashboard } from "../shared/types";
+import { seatsText, spotCode, spotDesc, type Dashboard } from "../shared/types";
 import bgEntrance from "../shared/assets/bg-entrance.jpg";
 
 type Order = Dashboard["orders"][number];
@@ -711,7 +711,7 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
       </p>
       {order.fulfillment === "dine_in" ? (
         <p className="mt-2 rounded-2xl bg-emerald-50 px-3.5 py-2.5 font-bold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
-          محلي — {order.spotLabel || "مكان غير محدد"}
+          محلي — {order.spotLabel ? <><span dir="ltr" className="text-lg font-black">{spotCode(order.spotLabel)}</span> {spotDesc(order.spotLabel)}</> : "مكان غير محدد"}
           {order.dineInDate ? ` · يوم ${order.dineInDate}` : ""}
           {order.dineInTime ? ` · الساعة ${timeLabel(order.dineInTime)}` : ""}
           {order.guests ? ` · ${order.guests} ${order.guests === 1 ? "ضيف" : "ضيوف"}` : ""}
@@ -956,7 +956,7 @@ function ReservationCard({
       </div>
       <p className="mt-2 font-semibold">
         {r.customerName}
-        <span className="text-[var(--dim)]"> · {r.spotLabel || `طاولة ${r.tableNo ?? "—"}`} · {r.guests} ضيوف</span>
+        <span className="text-[var(--dim)]"> · {r.spotLabel ? <><span dir="ltr" className="font-black text-[var(--text)]">{spotCode(r.spotLabel)}</span> {spotDesc(r.spotLabel)}</> : `طاولة ${r.tableNo ?? "—"}`} · {r.guests} ضيوف</span>
       </p>
       <p className="mt-1 font-semibold text-[var(--accent)]">
         {r.date} · {timeLabel(r.time)}
@@ -1027,7 +1027,7 @@ function ReservationCard({
             المكان
             <select aria-label="مكان الحجز" className={inputCls} value={spotId} onChange={(e) => setSpotId(e.target.value)}>
               {data.spots.filter((spot) => spot.active || spot.id === r.spotId).map((spot) => (
-                <option key={spot.id} value={spot.id}>{spot.label} · يسع {spot.capacity}</option>
+                <option key={spot.id} value={spot.id}>{spot.label} · {seatsText(spot.capacity, "ar")}</option>
               ))}
             </select>
           </label>
@@ -1496,7 +1496,7 @@ function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: str
       </div>
       {syncResult ? (
         <p role="status" className="mt-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-          تمت المزامنة: أماكن جديدة +{syncResult.spotsAdded} · سعة مصححة {syncResult.spotsUpdated} ·
+          تمت المزامنة: أماكن جديدة +{syncResult.spotsAdded} · تسمية W وسعة محدثة {syncResult.spotsUpdated} ·
           أماكن موقوفة {syncResult.spotsDeactivated}
           {syncResult.spotsAdded + syncResult.spotsUpdated + syncResult.spotsDeactivated === 0
             ? " — كل شيء مطابق للنموذج أصلاً"
@@ -1551,9 +1551,10 @@ function SpotCard({ spot, token, readOnly, bookings }: { spot: Dashboard["spots"
     <article className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <p className="font-bold">
-          {spot.label}
+          <span dir="ltr" className="text-2xl font-black tracking-wide">{spotCode(spot.label)}</span>{" "}
+          {spotDesc(spot.label)}
           <span className="block text-sm font-semibold text-[var(--dim)]">
-            {SPOT_KIND_AR[spot.kind]} · يسع {spot.capacity} {spot.capacity === 1 ? "شخص" : "أشخاص"}
+            {SPOT_KIND_AR[spot.kind]} · {seatsText(spot.capacity, "ar")}
           </span>
         </p>
         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${spot.active ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>

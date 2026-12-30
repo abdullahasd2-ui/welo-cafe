@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { seatsText, spotCode } from "./types";
 
 /**
  * نموذج هندسي تفاعلي لمكان Welo، مرسوم من صور وفيديوهات صاحب الموقع
@@ -14,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
  * - ثلاث كراسٍ زيتونية منحنية، كنب كريمي طويل وخلفي، شيزلونج رمادي،
  *   ركن رفوف مضيء بطاولة وأربعة كراسٍ بيضاء، أعمدة ونباتات وصبار.
  * الأرضية بلاط داكن بملمسه الحقيقي. الزبون يدوّر ويقرّب ويضغط على
- * الكنب أو الكرسي أو الطاولة نفسه فيختاره، والرقم على كل مكان هو سعته.
+ * الكنب أو الكرسي أو الطاولة نفسه فيختاره، وكل مكان مرقّم W1…W17 مع سعته.
  */
 
 export type PlanSpot = {
@@ -885,7 +886,7 @@ export function FloorPlan({
         ctx.fillText(label, lx, ly + 0.5);
       }
 
-      /* دبابيس الأماكن: الرقم هو السعة */
+      /* دبابيس الأماكن: رمز W + الرقم */
       pinHits = [];
       for (const spot of spotsRef.current) {
         if (!spot.active) continue;
@@ -909,7 +910,7 @@ export function FloorPlan({
         }
         pinHits.push({ spotKey: spot.key, x: p.x, y: p.y });
         ctx.beginPath();
-        ctx.arc(p.x, p.y, sel ? 15.5 : 12.5, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, sel ? 17.5 : 15, 0, Math.PI * 2);
         ctx.fillStyle = spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 6;
@@ -919,8 +920,8 @@ export function FloorPlan({
         ctx.strokeStyle = "rgba(255,250,240,0.98)";
         ctx.stroke();
         ctx.fillStyle = "#fffaf0";
-        ctx.font = `bold ${sel ? 14 : 12.5}px system-ui, sans-serif`;
-        ctx.fillText(spot.booked ? "×" : sel ? "✓" : String(spot.capacity), p.x, p.y + 0.5);
+        ctx.font = `bold ${sel ? 12 : 10.5}px system-ui, sans-serif`;
+        ctx.fillText(spotCode(spot.label), p.x, p.y + 0.5);
         if (spot.booked) {
           ctx.font = "bold 12.5px system-ui, sans-serif";
           const bl = langRef.current === "ar" ? "محجوز" : "Booked";
@@ -935,7 +936,7 @@ export function FloorPlan({
         }
         if (!sel && !spot.booked && st.zoom >= 1.25) {
           ctx.font = "bold 11.5px system-ui, sans-serif";
-          const nl = `${spot.label} · ${spot.capacity}`;
+          const nl = `${spot.label} · ${seatsText(spot.capacity, langRef.current)}`;
           const nw = ctx.measureText(nl).width + 16;
           const nx = Math.min(Math.max(p.x, nw / 2 + 4), W - nw / 2 - 4);
           ctx.fillStyle = "rgba(10,8,6,0.88)";
@@ -950,7 +951,7 @@ export function FloorPlan({
         }
         if (sel) {
           ctx.font = "bold 15px system-ui, sans-serif";
-          const label = `${spot.label} · ${langRef.current === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}`;
+          const label = `${spot.label} · ${seatsText(spot.capacity, langRef.current)}`;
           const tw = ctx.measureText(label).width + 20;
           const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
           ctx.fillStyle = "rgba(20,16,13,0.94)";
@@ -1196,7 +1197,7 @@ export function FloorPlan({
           ref={canvasRef}
           role="img"
           aria-label={ar
-            ? "نموذج هندسي تفاعلي لمكان Welo كاملاً. اسحب بإصبع واحد للتدوير واضغط مكانك لاختياره، والرقم على كل مكان هو عدد مقاعده. أو اختر من قائمة الأماكن تحت النموذج"
+            ? "نموذج هندسي تفاعلي لمكان Welo كاملاً. اسحب بإصبع واحد للتدوير واضغط مكانك لاختياره، وكل مكان له رقم W وعدد مقاعده مكتوب عنده. أو اختر من قائمة الأماكن تحت النموذج"
             : "Interactive model of the whole Welo place. Drag with one finger to rotate and tap your spot to choose it; the number on each spot is its seat count. Or pick from the list below the model"}
           className="block h-[480px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
         />
@@ -1256,7 +1257,7 @@ export function FloorPlan({
                 {ar ? "اسحب للتدوير · اضغط مكانك لاختياره" : "Drag to rotate · tap your spot to choose it"}
               </p>
               <p className="text-sm font-semibold text-[#f7f1e3]/75">
-                {ar ? "الرقم على كل مكان = عدد مقاعده" : "The number on each spot is its seat count"}
+                {ar ? "كل مكان مرقّم W1 إلى W17، وعدد مقاعده مكتوب عنده" : "Spots are numbered W1 to W17, with seat counts shown"}
               </p>
             </div>
           </div>
@@ -1292,7 +1293,7 @@ export function FloorPlan({
         >
           <span>{ar ? "تم اختيار مكانك ✓" : "Your spot is chosen ✓"}</span>
           <span className="opacity-90">
-            {selectedSpot.label} · {ar ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
+            <span dir="ltr" className="text-xl font-black">{spotCode(selectedSpot.label)}</span> {selectedSpot.label.replace(/^W\d+\s*·\s*/, "")} · {seatsText(selectedSpot.capacity, ar ? "ar" : "en")}
           </span>
         </div>
       ) : (
