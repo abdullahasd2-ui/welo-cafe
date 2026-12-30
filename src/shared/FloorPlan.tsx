@@ -55,7 +55,7 @@ const C = {
   bag: "#e9e4d8", curtain: "#e5ddcb",
 };
 
-const FLOOR_TILES = ["#4a423c", "#524943", "#443c36", "#574e45", "#4d453e"];
+const FLOOR_TILES = ["#38302a", "#403830", "#332b25", "#463c33", "#3b332c"];
 
 function sofa(
   boxes: Box[], x: number, y: number, w: number, rot: 0 | 90 | 180 | 270,
@@ -255,7 +255,7 @@ function buildScene(): Box[] {
   for (let i = 0; i < 10; i++) {
     const y = 1.3 + i * 2.6;
     const isDoor = y > 2.6 && y < 6.8;
-    b.push({ x: 18, y, z: 0, w: 0.09, d: 2.44, h: isDoor ? 2.45 : 3.15, color: C.glass, alpha: 0.3, noStroke: true });
+    b.push({ x: 18, y, z: 0, w: 0.09, d: 2.44, h: isDoor ? 2.45 : 3.15, color: C.glass, alpha: 0.18, noStroke: true });
     b.push({ x: 18, y: y - 1.28, z: 0, w: 0.16, d: 0.12, h: 3.25, color: C.black });
     b.push({ x: 18, y, z: 1.55, w: 0.12, d: 2.44, h: 0.09, color: C.black, noStroke: true });
   }
@@ -264,6 +264,10 @@ function buildScene(): Box[] {
   b.push({ x: 18, y: 4.7, z: 2.45, w: 0.14, d: 3.6, h: 0.12, color: C.black });
   b.push({ x: 17.9, y: 4.45, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
   b.push({ x: 17.9, y: 4.95, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
+
+  // سجادة مدخل داكنة توضح مكان الدخول
+  b.push({ x: 16.9, y: 4.7, z: 0.01, w: 1.9, d: 3.0, h: 0.03, color: "#211d19", noStroke: true });
+  b.push({ x: 16.9, y: 4.7, z: 0.04, w: 1.7, d: 2.8, h: 0.01, color: "#2c2620", noStroke: true });
 
   /* ===== أعمدة بيضاء ===== */
   for (const y of [4.2, 9.8, 15.4, 21]) {
@@ -310,7 +314,7 @@ function buildScene(): Box[] {
   b.push({ x: 13.2, y: 2.75, z: 0, w: 8.6, d: 1.0, h: 1.1, color: "#2e2e33", tileFront: true });
   b.push({ x: 13.2, y: 2.75, z: 1.1, w: 8.8, d: 1.18, h: 0.08, color: "#17171a" });
   // واجهة عرض الحلويات الزجاجية
-  b.push({ x: 10.6, y: 2.75, z: 1.18, w: 1.9, d: 0.8, h: 0.5, color: C.glass, alpha: 0.32, noStroke: true });
+  b.push({ x: 10.6, y: 2.75, z: 1.18, w: 1.9, d: 0.8, h: 0.5, color: C.glass, alpha: 0.182, noStroke: true });
   for (let i = 0; i < 4; i++) {
     b.push({ x: 10.0 + i * 0.42, y: 2.75, z: 1.2, w: 0.34, d: 0.5, h: 0.14, color: i % 2 ? "#c9a06a" : "#8a5a38", round: true });
   }
@@ -435,14 +439,10 @@ function buildScene(): Box[] {
     b.push({ x: cx, y: cy, z: 0.06, w: 0.72, d: 0.72, h: 0.42, color: C.cream, spotKey: "retail-table", round: true });
     b.push({ x: cx, y: cy + (cy < 23.1 ? -0.34 : 0.34), z: 0.06, w: 0.66, d: 0.2, h: 0.8, color: C.creamTop, spotKey: "retail-table", round: true });
   }
+
+
   flowerVase(b, 14.5, 23.1, 0.81);
   lamp(b, 13.8, 23.1, 0.81);
-
-  /* ===== إضاءة سقفية مستطيلة كما في الصور ===== */
-  for (const [lx, ly] of [[5, 4.5], [13, 5], [5, 11], [13, 12], [5, 17.5], [13, 18.5], [7, 23.5], [14.5, 23]] as const) {
-    b.push({ x: lx, y: ly, z: 3.42, w: 2.6, d: 0.55, h: 0.09, color: "#fff6e0", glow: true, alpha: 0.92, noStroke: true });
-    b.push({ x: lx, y: ly, z: 3.51, w: 2.7, d: 0.65, h: 0.07, color: "#3a3a3e", alpha: 0.9, noStroke: true });
-  }
 
   /* ===== نباتات وصبار ===== */
   plant(b, 9.35, 9.8, "cactus");
@@ -490,17 +490,29 @@ const PIN_POS: Record<string, { x: number; y: number; z: number }> = {
 };
 
 const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[] = [
-  { x: 13.2, y: 1.9, z: 3.55, ar: "بار القهوة ومكان التحضير", en: "Coffee bar & brew station" },
-  { x: 18.1, y: 4.7, z: 2.9, ar: "المدخل", en: "Entrance" },
+  { x: 13.2, y: 1.9, z: 3.55, ar: "☕ بار القهوة ومكان التحضير", en: "☕ Coffee bar & brew station" },
+  { x: 18.1, y: 4.7, z: 2.9, ar: "➜ المدخل", en: "➜ Entrance" },
   { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 7 مقاعد", en: "Dark sofa lounges · 7 seats each" },
-  { x: 0.6, y: 1.7, z: 2.75, ar: "دورات المياه", en: "Restrooms" },
+  { x: 0.6, y: 1.7, z: 2.75, ar: "🚻 دورات المياه", en: "🚻 Restrooms" },
   { x: 16.9, y: 20.6, z: 2.1, ar: "بار النافذة · 5 كراسٍ", en: "Window bar · 5 chairs" },
   { x: 13.3, y: 15.0, z: 2.0, ar: "البنش الأسود · 6 وسائد + 5 مقاعد", en: "Black bench · 6 + 5 seats" },
   { x: 4.2, y: 16.6, z: 2.15, ar: "الطاولة الجماعية · 6 كراسٍ", en: "Communal table · 6 chairs" },
   { x: 8.35, y: 16.2, z: 2.0, ar: "كراسٍ زيتونية ×3", en: "Olive chairs ×3" },
   { x: 5.2, y: 24.6, z: 2.2, ar: "الكنب الكريمي والشيزلونج", en: "Cream sofa & chaise" },
   { x: 14.5, y: 24.6, z: 3.0, ar: "ركن الرفوف · طاولة 4 كراسٍ", en: "Shelf corner · table for 4" },
-  { x: 19.9, y: 8.2, z: 1.6, ar: "الجلسات الخارجية — مفتوحة للجميع دون حجز", en: "Outdoor seating — open to everyone" },
+  { x: 19.9, y: 8.2, z: 1.6, ar: "☀ الجلسات الخارجية — مفتوحة للجميع دون حجز", en: "☀ Outdoor seating — open to everyone" },
+];
+
+/** ترميز لوني لأرضية كل منطقة جلوس حتى تُقرأ الخريطة من أول نظرة */
+const ZONE_INLAYS: { x: number; y: number; w: number; d: number; color: string }[] = [
+  { x: 9.2, y: 0.3, w: 8.5, d: 3.6, color: "rgba(217,119,6,0.16)" },   // البار
+  { x: 0.3, y: 2.2, w: 6.2, d: 9.2, color: "rgba(96,165,250,0.13)" },  // جلستا الكنب الداكن
+  { x: 15.7, y: 10.2, w: 2.1, d: 10.2, color: "rgba(56,189,248,0.14)" }, // بار النافذة
+  { x: 12.1, y: 9.5, w: 3.2, d: 11.2, color: "rgba(167,139,250,0.15)" }, // البنش
+  { x: 1.7, y: 13.9, w: 5.2, d: 5.4, color: "rgba(52,211,153,0.13)" },  // الطاولة الجماعية
+  { x: 6.9, y: 13.6, w: 3.1, d: 5.2, color: "rgba(163,230,53,0.12)" },  // الزيتونية
+  { x: 0.3, y: 19.9, w: 10.2, d: 6.0, color: "rgba(251,191,36,0.13)" }, // الكريمي والشيزلونج
+  { x: 12.2, y: 21.5, w: 5.3, d: 4.4, color: "rgba(244,114,182,0.12)" }, // ركن الرفوف
 ];
 
 /** ظلال ناعمة تحت قطع الأثاث الكبيرة */
@@ -648,7 +660,7 @@ export function FloorPlan({
             project(x0, y0, -0.01), project(x0 + 0.92, y0, -0.01),
             project(x0 + 0.92, Math.min(26, y0 + 0.92), -0.01), project(x0, Math.min(26, y0 + 0.92), -0.01),
           ];
-          tiles.push({ pts, fill: (row + col) % 2 ? "#5d5245" : "#655a4c", depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
+          tiles.push({ pts, fill: (row + col) % 2 ? "#7d6c56" : "#8a795f", depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
         }
       }
       tiles.sort((a, b2) => a.depth - b2.depth);
@@ -666,6 +678,15 @@ export function FloorPlan({
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
+      // حد متقطع واضح للجلسات الخارجية
+      ctx.save();
+      ctx.setLineDash([7, 6]);
+      poly([project(18.05, 0.4, 0.02), project(21.55, 0.4, 0.02), project(21.55, 25.6, 0.02), project(18.05, 25.6, 0.02)]);
+      ctx.strokeStyle = "rgba(190,242,100,0.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
       /* ظلال ناعمة */
       for (const sh of SHADOWS) {
         const pts: { x: number; y: number }[] = [];
@@ -674,9 +695,42 @@ export function FloorPlan({
           pts.push(project(sh.x + Math.cos(a) * sh.rx, sh.y + Math.sin(a) * sh.ry, 0.015));
         }
         poly(pts);
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillStyle = "rgba(0,0,0,0.36)";
         ctx.fill();
       }
+
+      /* ترميز لوني للمناطق + مسار المدخل */
+      for (const zone of ZONE_INLAYS) {
+        poly([
+          project(zone.x, zone.y, 0.02), project(zone.x + zone.w, zone.y, 0.02),
+          project(zone.x + zone.w, zone.y + zone.d, 0.02), project(zone.x, zone.y + zone.d, 0.02),
+        ]);
+        ctx.fillStyle = zone.color;
+        ctx.fill();
+        ctx.strokeStyle = zone.color.replace(/0\.1[0-9]\)/, "0.55)");
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.setLineDash([8, 7]);
+      ctx.strokeStyle = "rgba(240,199,94,0.85)";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      const pathPts = [project(18.4, 4.7, 0.03), project(16.2, 4.7, 0.03), project(14.6, 5.6, 0.03), project(13.4, 7.4, 0.03)];
+      ctx.beginPath();
+      pathPts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const tip = pathPts[pathPts.length - 1]!, prev = pathPts[pathPts.length - 2]!;
+      const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
+      ctx.fillStyle = "rgba(240,199,94,0.95)";
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(tip.x - Math.cos(ang - 0.45) * 15, tip.y - Math.sin(ang - 0.45) * 15);
+      ctx.lineTo(tip.x - Math.cos(ang + 0.45) * 15, tip.y - Math.sin(ang + 0.45) * 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
 
       /* الأجسام */
       type Face = {
@@ -688,7 +742,7 @@ export function FloorPlan({
       for (const box of SCENE) {
         const spot = box.spotKey ? spotByKey.get(box.spotKey) : undefined;
         if (box.spotKey && spot && !spot.active) continue;
-        const dim = spot?.booked ? 0.42 : 1;
+        const dim = spot?.booked ? 0.3 : 1;
         const sel = Boolean(spot && spot.id === selectedRef.current);
         const lift = sel ? 0.06 : 0;
         // قصّ معماري: الجدار الواقع بين الكاميرا والداخل يُخفَّض ويُشفَّف
@@ -752,8 +806,8 @@ export function FloorPlan({
         ctx.shadowBlur = 0;
         if (!face.noStroke) {
           ctx.globalAlpha = Math.min(1, face.alpha + 0.2);
-          ctx.strokeStyle = "rgba(10,7,5,0.38)";
-          ctx.lineWidth = 0.7;
+          ctx.strokeStyle = "rgba(5,3,2,0.62)";
+          ctx.lineWidth = 1.05;
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -799,22 +853,33 @@ export function FloorPlan({
       /* تسميات المناطق */
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      const placedLabels: { x: number; y: number; w: number }[] = [];
       for (const zone of ZONE_LABELS) {
         const p = project(zone.x, zone.y, zone.z);
         if (p.x < -60 || p.x > W + 60 || p.y < -20 || p.y > H + 20) continue;
         const label = langRef.current === "ar" ? zone.ar : zone.en;
-        ctx.font = `bold ${W < 520 ? 10.5 : 12}px system-ui, sans-serif`;
-        const tw = ctx.measureText(label).width + 18;
+        ctx.font = `bold ${W < 520 ? 12 : 14}px system-ui, sans-serif`;
+        const tw = ctx.measureText(label).width + 24;
         const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
-        const ly = Math.min(Math.max(p.y, 16), H - 44);
-        ctx.fillStyle = "rgba(16,12,9,0.82)";
+        let ly = Math.min(Math.max(p.y, 18), H - 48);
+        // إزاحة التسميات المتداخلة عمودياً حتى لا تحجب بعضها
+        for (let guard = 0; guard < 6; guard++) {
+          const clash = placedLabels.find(
+            (r) => Math.abs(r.y - ly) < 27 && Math.abs(r.x - lx) < (r.w + tw) / 2 + 4,
+          );
+          if (!clash) break;
+          ly = clash.y + 28;
+          if (ly > H - 48) { ly = Math.max(18, clash.y - 28); break; }
+        }
+        placedLabels.push({ x: lx, y: ly, w: tw });
+        ctx.fillStyle = "rgba(10,8,6,0.92)";
         ctx.beginPath();
-        ctx.roundRect(lx - tw / 2, ly - 11, tw, 22, 11);
+        ctx.roundRect(lx - tw / 2, ly - 13, tw, 26, 13);
         ctx.fill();
-        ctx.strokeStyle = "rgba(240,199,94,0.45)";
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(240,199,94,0.8)";
+        ctx.lineWidth = 1.4;
         ctx.stroke();
-        ctx.fillStyle = "#f3e9d2";
+        ctx.fillStyle = "#fff6e0";
         ctx.fillText(label, lx, ly + 0.5);
       }
 
@@ -842,41 +907,56 @@ export function FloorPlan({
         }
         pinHits.push({ spotKey: spot.key, x: p.x, y: p.y });
         ctx.beginPath();
-        ctx.arc(p.x, p.y, sel ? 13 : 10.5, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, sel ? 15.5 : 12.5, 0, Math.PI * 2);
         ctx.fillStyle = spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 6;
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = "rgba(255,250,240,0.96)";
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = "rgba(255,250,240,0.98)";
         ctx.stroke();
         ctx.fillStyle = "#fffaf0";
-        ctx.font = `bold ${sel ? 12 : 11}px system-ui, sans-serif`;
+        ctx.font = `bold ${sel ? 14 : 12.5}px system-ui, sans-serif`;
         ctx.fillText(spot.booked ? "×" : sel ? "✓" : String(spot.capacity), p.x, p.y + 0.5);
         if (spot.booked) {
-          ctx.font = "bold 11px system-ui, sans-serif";
+          ctx.font = "bold 12.5px system-ui, sans-serif";
           const bl = langRef.current === "ar" ? "محجوز" : "Booked";
           const bw2 = ctx.measureText(bl).width + 14;
           const bx = Math.min(Math.max(p.x, bw2 / 2 + 4), W - bw2 / 2 - 4);
           ctx.fillStyle = "rgba(127,29,29,0.94)";
           ctx.beginPath();
-          ctx.roundRect(bx - bw2 / 2, p.y - 34, bw2, 20, 10);
+          ctx.roundRect(bx - bw2 / 2, p.y - 40, bw2, 23, 11);
           ctx.fill();
           ctx.fillStyle = "#fff";
-          ctx.fillText(bl, bx, p.y - 23.5);
+          ctx.fillText(bl, bx, p.y - 28);
+        }
+        if (!sel && !spot.booked && st.zoom >= 1.25) {
+          ctx.font = "bold 11.5px system-ui, sans-serif";
+          const nl = `${spot.label} · ${spot.capacity}`;
+          const nw = ctx.measureText(nl).width + 16;
+          const nx = Math.min(Math.max(p.x, nw / 2 + 4), W - nw / 2 - 4);
+          ctx.fillStyle = "rgba(10,8,6,0.88)";
+          ctx.beginPath();
+          ctx.roundRect(nx - nw / 2, p.y + 16, nw, 21, 10);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,246,224,0.35)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = "#fff6e0";
+          ctx.fillText(nl, nx, p.y + 27);
         }
         if (sel) {
-          ctx.font = "bold 13px system-ui, sans-serif";
+          ctx.font = "bold 15px system-ui, sans-serif";
           const label = `${spot.label} · ${langRef.current === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}`;
           const tw = ctx.measureText(label).width + 20;
           const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
           ctx.fillStyle = "rgba(20,16,13,0.94)";
           ctx.beginPath();
-          ctx.roundRect(lx - tw / 2, p.y - 46, tw, 26, 13);
+          ctx.roundRect(lx - tw / 2, p.y - 52, tw, 30, 15);
           ctx.fill();
           ctx.fillStyle = "#f0c75e";
-          ctx.fillText(label, lx, p.y - 32.5);
+          ctx.fillText(label, lx, p.y - 36.5);
         }
       }
     };
@@ -1139,6 +1219,24 @@ export function FloorPlan({
         <button type="button" aria-label={lang === "ar" ? "إعادة ضبط النموذج" : "Reset view"}
           onClick={() => { setPreset("all"); animateRef.current({ ...PRESETS[0]!.view }); }}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-sm font-bold text-white backdrop-blur transition active:scale-90">⌂</button>
+      </div>
+      <div className="pointer-events-none absolute bottom-14 start-3 flex flex-wrap gap-1.5 text-[12px] font-bold">
+        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#4d7c0f] ring-2 ring-white/90" />
+          {lang === "ar" ? "متاح" : "Available"}
+        </span>
+        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#b91c1c] ring-2 ring-white/90" />
+          {lang === "ar" ? "محجوز" : "Booked"}
+        </span>
+        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#d97706] ring-2 ring-[#f0c75e]" />
+          {lang === "ar" ? "مكانك المختار" : "Your spot"}
+        </span>
+        <span className="flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[#f7f1e3] backdrop-blur">
+          <span className="h-2.5 w-4 rounded-sm border-2 border-dashed border-lime-300/80" />
+          {lang === "ar" ? "خارجي دون حجز" : "Outdoor, no booking"}
+        </span>
       </div>
       <p className="pointer-events-none absolute inset-x-3 bottom-3 rounded-full bg-black/60 px-4 py-2 text-center text-[13px] font-semibold text-[#f7f1e3] backdrop-blur">
         {lang === "ar"
