@@ -44,18 +44,18 @@ type Box = {
 };
 
 const C = {
-  wall: "#e7dfd0", wallSide: "#d8cfbc", blackWall: "#1d1d20", glass: "#a8c4cf",
-  column: "#f2ecdf", darkSofa: "#3a3b36", darkSofaTop: "#494a43",
-  pillow: "#efe6d4", beige: "#a99a83", beigeTop: "#bcad97",
-  olive: "#565838", oliveTop: "#666843", black: "#26262a", blackTop: "#37373c",
-  cream: "#ddd2bd", creamTop: "#ece2cd", gray: "#747476", grayTop: "#868688",
+  wall: "#ece9e2", wallSide: "#ddd9d0", blackWall: "#1d1d20", glass: "#a8c4cf",
+  column: "#f4f1ea", darkSofa: "#33352f", darkSofaTop: "#41433c",
+  pillow: "#efe6d4", beige: "#a79c8d", beigeTop: "#bab0a0",
+  olive: "#4c4f33", oliveTop: "#5a5d3d", black: "#26262a", blackTop: "#37373c",
+  cream: "#e3dac8", creamTop: "#f0e8d8", gray: "#747476", grayTop: "#868688",
   metal: "#a7abad", metalDark: "#4c4e51", steel: "#9fa3a6", steelDark: "#6d7174",
   plant: "#45663a", plantLight: "#5d8149", cactus: "#4a7345", pot: "#35312c",
   yellow: "#e3b93a", red: "#b3232a", brass: "#b08d4f", white: "#f4f1ea",
   bag: "#e9e4d8", curtain: "#e5ddcb",
 };
 
-const FLOOR_TILES = ["#4b4036", "#54473c", "#463b32", "#594c40", "#4f443a"];
+const FLOOR_TILES = ["#4a423c", "#524943", "#443c36", "#574e45", "#4d453e"];
 
 function sofa(
   boxes: Box[], x: number, y: number, w: number, rot: 0 | 90 | 180 | 270,
@@ -438,6 +438,12 @@ function buildScene(): Box[] {
   flowerVase(b, 14.5, 23.1, 0.81);
   lamp(b, 13.8, 23.1, 0.81);
 
+  /* ===== إضاءة سقفية مستطيلة كما في الصور ===== */
+  for (const [lx, ly] of [[5, 4.5], [13, 5], [5, 11], [13, 12], [5, 17.5], [13, 18.5], [7, 23.5], [14.5, 23]] as const) {
+    b.push({ x: lx, y: ly, z: 3.42, w: 2.6, d: 0.55, h: 0.09, color: "#fff6e0", glow: true, alpha: 0.92, noStroke: true });
+    b.push({ x: lx, y: ly, z: 3.51, w: 2.7, d: 0.65, h: 0.07, color: "#3a3a3e", alpha: 0.9, noStroke: true });
+  }
+
   /* ===== نباتات وصبار ===== */
   plant(b, 9.35, 9.8, "cactus");
   plant(b, 7.55, 12.4, "snake");
@@ -772,6 +778,24 @@ export function FloorPlan({
         if (face.spotKey) hitPolys.push({ spotKey: face.spotKey, pts: face.pts });
       }
 
+      /* انعكاسات على الواجهة الزجاجية */
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.20)";
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 7; i++) {
+        const gy = 2.2 + i * 3.4;
+        const a = project(17.96, gy, 2.9), bpt = project(17.96, gy + 1.5, 0.5);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bpt.x, bpt.y); ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(255,240,210,0.10)";
+      ctx.lineWidth = 9;
+      for (let i = 0; i < 4; i++) {
+        const gy = 3.6 + i * 6.2;
+        const a = project(17.96, gy, 3.0), bpt = project(17.96, gy + 2.1, 0.4);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bpt.x, bpt.y); ctx.stroke();
+      }
+      ctx.restore();
+
       /* تسميات المناطق */
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -803,10 +827,11 @@ export function FloorPlan({
         const p = project(pos.x, pos.y, pos.z);
         const sel = spot.id === selectedRef.current;
         if (sel) {
+          const pulse = 1.35 + Math.sin(Date.now() / 280) * 0.12;
           const ring: { x: number; y: number }[] = [];
           for (let i = 0; i < 28; i++) {
             const a = (i / 28) * Math.PI * 2;
-            ring.push(project(pos.x + Math.cos(a) * 1.35, pos.y + Math.sin(a) * 1.35, 0.03));
+            ring.push(project(pos.x + Math.cos(a) * pulse, pos.y + Math.sin(a) * pulse, 0.03));
           }
           poly(ring);
           ctx.strokeStyle = "#f0c75e";
@@ -829,6 +854,18 @@ export function FloorPlan({
         ctx.fillStyle = "#fffaf0";
         ctx.font = `bold ${sel ? 12 : 11}px system-ui, sans-serif`;
         ctx.fillText(spot.booked ? "×" : sel ? "✓" : String(spot.capacity), p.x, p.y + 0.5);
+        if (spot.booked) {
+          ctx.font = "bold 11px system-ui, sans-serif";
+          const bl = langRef.current === "ar" ? "محجوز" : "Booked";
+          const bw2 = ctx.measureText(bl).width + 14;
+          const bx = Math.min(Math.max(p.x, bw2 / 2 + 4), W - bw2 / 2 - 4);
+          ctx.fillStyle = "rgba(127,29,29,0.94)";
+          ctx.beginPath();
+          ctx.roundRect(bx - bw2 / 2, p.y - 34, bw2, 20, 10);
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.fillText(bl, bx, p.y - 23.5);
+        }
         if (sel) {
           ctx.font = "bold 13px system-ui, sans-serif";
           const label = `${spot.label} · ${langRef.current === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}`;
@@ -863,10 +900,11 @@ export function FloorPlan({
       const from = { ...stateRef.current };
       const t0 = performance.now();
       const tick = (now: number) => {
-        const t = Math.min(1, (now - t0) / 750);
+        const t = Math.min(1, (now - t0) / 650);
         const e = 1 - Math.pow(1 - t, 3);
+        const yawDelta = Math.atan2(Math.sin(view.yaw - from.yaw), Math.cos(view.yaw - from.yaw));
         stateRef.current = {
-          yaw: from.yaw + (view.yaw - from.yaw) * e,
+          yaw: from.yaw + yawDelta * e,
           pitch: from.pitch + (view.pitch - from.pitch) * e,
           zoom: from.zoom + (view.zoom - from.zoom) * e,
           tx: from.tx + (view.tx - from.tx) * e,
@@ -897,7 +935,7 @@ export function FloorPlan({
         const visible = entries.some((entry) => entry.isIntersecting);
         if (visible) {
           ensure();
-          if (!visibleTimer) visibleTimer = window.setInterval(ensure, 1600);
+          if (!visibleTimer) visibleTimer = window.setInterval(ensure, 240);
         } else if (visibleTimer) {
           window.clearInterval(visibleTimer);
           visibleTimer = 0;
@@ -912,10 +950,28 @@ export function FloorPlan({
     let downAt = 0;
     let downPos = { x: 0, y: 0 };
     let moved = 0;
+    let velYaw = 0, velPitch = 0, lastMoveAt = 0;
+    let inertiaRaf = 0;
+    let lastMid: { x: number; y: number } | null = null;
+    const stopInertia = () => { if (inertiaRaf) cancelAnimationFrame(inertiaRaf); inertiaRaf = 0; };
+    const startInertia = () => {
+      if (reduced) return;
+      stopInertia();
+      const step = () => {
+        velYaw *= 0.94; velPitch *= 0.94;
+        if (Math.abs(velYaw) < 0.00004 && Math.abs(velPitch) < 0.00004) { inertiaRaf = 0; return; }
+        const st = stateRef.current;
+        st.yaw += velYaw;
+        st.pitch = Math.min(1.28, Math.max(0.42, st.pitch + velPitch));
+        draw();
+        inertiaRaf = requestAnimationFrame(step);
+      };
+      inertiaRaf = requestAnimationFrame(step);
+    };
 
     const hitTest = (px: number, py: number): PlanSpot | undefined => {
       for (const pin of pinHits) {
-        if (Math.hypot(px - pin.x, py - pin.y) <= 17) {
+        if (Math.hypot(px - pin.x, py - pin.y) <= 26) {
           const spot = spotsRef.current.find((s) => s.key === pin.spotKey && s.active && !s.booked);
           if (spot) return spot;
         }
@@ -938,6 +994,8 @@ export function FloorPlan({
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      stopInertia();
+      velYaw = 0; velPitch = 0;
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
@@ -948,6 +1006,7 @@ export function FloorPlan({
       if (pointers.size === 2) {
         const [a, b2] = [...pointers.values()];
         lastPinch = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
+        lastMid = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
       }
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -968,6 +1027,13 @@ export function FloorPlan({
         const dist = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
         if (lastPinch > 0) st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * (dist / lastPinch)));
         lastPinch = dist;
+        const mid = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
+        if (lastMid) {
+          const k = 14 / Math.max(st.zoom, 0.6);
+          st.tx = Math.min(20, Math.max(-2, st.tx - (mid.x - lastMid.x) / k));
+          st.ty = Math.min(28, Math.max(-2, st.ty - (mid.y - lastMid.y) / k));
+        }
+        lastMid = mid;
       } else if (e.shiftKey) {
         const k = 14 / Math.max(st.zoom, 0.6);
         st.tx = Math.min(20, Math.max(-2, st.tx - dx / k));
@@ -978,11 +1044,19 @@ export function FloorPlan({
         // والعكس عند السحب يساراً.
         st.yaw -= dx * 0.0075;
         st.pitch = Math.min(1.28, Math.max(0.42, st.pitch + dy * 0.0045));
+        const nowMs = performance.now();
+        if (nowMs - lastMoveAt < 90) {
+          velYaw = velYaw * 0.6 + (-dx * 0.0075) * 0.4;
+          velPitch = velPitch * 0.6 + (dy * 0.0045) * 0.4;
+        } else { velYaw = -dx * 0.0075; velPitch = dy * 0.0045; }
+        lastMoveAt = nowMs;
       }
       ensure();
     };
     const onPointerUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastMid = null;
+      if (pointers.size === 0 && moved >= 16 && performance.now() - lastMoveAt < 90) startInertia();
       const quick = performance.now() - downAt < 500;
       const still = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 8 && moved < 16;
       if (quick && still && pointers.size === 0) {
@@ -995,8 +1069,8 @@ export function FloorPlan({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const st = stateRef.current;
-      st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * (e.deltaY < 0 ? 1.09 : 0.92)));
-      ensure();
+      const zoom = Math.min(3.2, Math.max(0.6, st.zoom * Math.exp(-e.deltaY * 0.0016)));
+      animateTo({ ...st, zoom });
     };
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
@@ -1006,6 +1080,7 @@ export function FloorPlan({
     return () => {
       if (raf) cancelAnimationFrame(raf);
       if (animRaf) cancelAnimationFrame(animRaf);
+      stopInertia();
       ro.disconnect();
       io.disconnect();
       if (visibleTimer) window.clearInterval(visibleTimer);
@@ -1023,8 +1098,7 @@ export function FloorPlan({
 
   const zoomBy = (f: number) => {
     const st = stateRef.current;
-    st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * f));
-    drawRef.current();
+    animateRef.current({ ...st, zoom: Math.min(3.2, Math.max(0.6, st.zoom * f)) });
   };
 
   return (
