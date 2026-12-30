@@ -159,9 +159,11 @@ service cloud.firestore {
       allow get, list: if isStaff();
       // إنشاء عام مقيد الشكل، ومربوط بوثيقة حالة بنفس الرقم في نفس الدفعة
       allow create: if request.resource.data.keys().hasOnly(
-            ['code', 'customerName', 'phone', 'fulfillment', 'notes',
-             'totalHalalas', 'status', 'prepMinutes', 'rejectReason',
-             'handledBy', 'items', 'createdAt', 'updatedAt'])
+            ['code', 'customerName', 'phone', 'fulfillment', 'spotId',
+             'spotLabel', 'dineInDate', 'dineInTime', 'guests',
+             'reservationCode', 'notes', 'totalHalalas', 'status',
+             'prepMinutes', 'rejectReason', 'handledBy', 'items',
+             'createdAt', 'updatedAt'])
         && request.resource.data.code is string
         && request.resource.data.code.matches('^W-[A-Z0-9]{5}$')
         && shortText(request.resource.data.customerName, 60)
@@ -169,6 +171,33 @@ service cloud.firestore {
         && request.resource.data.phone.size() >= 9
         && request.resource.data.phone.size() <= 15
         && request.resource.data.fulfillment in ['pickup', 'dine_in']
+        // سفري: بلا مكان. محلي: مكان فعّال + تاريخ/وقت/ضيوف + حجز
+        // مرتبط بنفس الدفعة يطابق المكان والوقت
+        && (
+          (request.resource.data.fulfillment == 'pickup'
+            && request.resource.data.get('spotId', null) == null
+            && request.resource.data.get('spotLabel', '') == ''
+            && request.resource.data.get('dineInDate', '') == ''
+            && request.resource.data.get('dineInTime', '') == ''
+            && request.resource.data.get('guests', null) == null
+            && request.resource.data.get('reservationCode', '') == '')
+          || (request.resource.data.fulfillment == 'dine_in'
+            && request.resource.data.spotId is string
+            && request.resource.data.spotId.size() >= 1
+            && request.resource.data.spotId.size() <= 128
+            && get(/databases/$(database)/documents/spots/$(request.resource.data.spotId)).data.active == true
+            && shortText(request.resource.data.spotLabel, 80)
+            && isDate(request.resource.data.dineInDate)
+            && isTimeSlot(request.resource.data.dineInTime)
+            && request.resource.data.guests is int
+            && request.resource.data.guests >= 1
+            && request.resource.data.guests <= 20
+            && request.resource.data.reservationCode is string
+            && request.resource.data.reservationCode.matches('^R-[A-Z0-9]{5}$')
+            && getAfter(/databases/$(database)/documents/reservationStatus/$(request.resource.data.reservationCode)).data.spotLabel == request.resource.data.spotLabel
+            && getAfter(/databases/$(database)/documents/reservationStatus/$(request.resource.data.reservationCode)).data.date == request.resource.data.dineInDate
+            && getAfter(/databases/$(database)/documents/reservationStatus/$(request.resource.data.reservationCode)).data.time == request.resource.data.dineInTime)
+        )
         && optText(request.resource.data.notes, 300)
         && request.resource.data.totalHalalas is int
         && request.resource.data.totalHalalas > 0
@@ -206,14 +235,22 @@ service cloud.firestore {
       allow create: if isStaff()
         || (request.resource.data.keys().hasOnly(
               ['code', 'orderId', 'status', 'prepMinutes', 'rejectReason',
-               'totalHalalas', 'createdAt', 'updatedAt'])
+               'totalHalalas', 'fulfillment', 'spotLabel', 'date', 'time',
+               'createdAt', 'updatedAt'])
             && request.resource.data.code == code
             && request.resource.data.status == 'new'
+            && request.resource.data.get('fulfillment', 'pickup') in ['pickup', 'dine_in']
+            && optText(request.resource.data.get('spotLabel', ''), 80)
+            && (request.resource.data.get('date', '') == ''
+                || isDate(request.resource.data.date))
+            && (request.resource.data.get('time', '') == ''
+                || isTimeSlot(request.resource.data.time))
             && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.code == code);
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['code', 'orderId', 'status', 'prepMinutes',
-                       'rejectReason', 'totalHalalas', 'updatedAt']);
+                       'rejectReason', 'totalHalalas', 'fulfillment',
+                       'spotLabel', 'date', 'time', 'updatedAt']);
       allow delete: if false;
     }
 

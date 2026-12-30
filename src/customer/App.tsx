@@ -102,7 +102,7 @@ const STR = {
     logoAlt: "شعار Welo الرسمي",
     orderSteps: [
       { title: "اختر من المنيو", text: "تصفّح المشروبات والحلويات بأسعارها، وشوف صورة كل منتج واضحة قبل ما تختار." },
-      { title: "عبّي بياناتك", text: "اسمك ورقم جوالك، واختر: استلام من الكافيه أو على طاولتك." },
+      { title: "عبّي بياناتك", text: "اسمك ورقم جوالك، واختر: سفري أو محلي — والمحلي تختار مكانك من نموذج المكان مع طلبك." },
       { title: "أرسل واستلم", text: "يوصلك رقم طلبك على طول، والدفع عند الاستلام فقط." },
     ],
     reserveSteps: [
@@ -118,7 +118,12 @@ const STR = {
     emptyCart: "سلّتك فاضية لحد الآن — أضف من المنيو فوق.",
     totalPay: "الإجمالي — الدفع عند الاستلام فقط",
     name: "الاسم", namePh: "اسمك الكريم", phone: "رقم الجوال",
-    fulfillment: "طريقة الاستلام", pickup: "استلام من الكافيه", dineIn: "على الطاولة",
+    fulfillment: "محلي أو سفري؟", pickup: "سفري", dineIn: "محلي",
+    dineInTitle: "اختر مكانك مع طلبك",
+    dineInSub: "طلبك محلي: اختر التاريخ والوقت ومكان جلوسك من نموذج المكان، وبيُحجز لك مع الطلب نفسه.",
+    errSpot: "اختر مكانك من نموذج المكان أولاً عشان نجهّز طلبك محلي",
+    spotTaken: "محجوز في هذا الوقت", spotFree: "متاح", spotYours: "اختيارك",
+    loadingSpots: "نجهّز نموذج المكان…", noSpots: "أماكن الجلوس غير متاحة للحجز حالياً، اختر سفري أو كلّمنا واتساب.",
     notes: "ملاحظات (اختياري)", orderNotesPh: "سكر أقل، حليب شوفان…",
     sending: "نرسل طلبك…", sendOrder: "أرسل الطلب",
     cartBar: (n: number) => `سلّتك فيها ${n} ${n === 1 ? "صنف" : "أصناف"}`,
@@ -184,7 +189,7 @@ const STR = {
     logoAlt: "Welo official logo",
     orderSteps: [
       { title: "Pick from the menu", text: "Browse drinks and desserts with prices, and see a clear photo of each product before you choose." },
-      { title: "Add your details", text: "Your name and mobile number, and choose: pickup or at your table." },
+      { title: "Add your details", text: "Your name and mobile number, and choose takeaway or dine-in — dine-in lets you pick your seat on the model with your order." },
       { title: "Send & collect", text: "You get your order number right away. Payment on pickup only." },
     ],
     reserveSteps: [
@@ -200,7 +205,12 @@ const STR = {
     emptyCart: "Your basket is empty — add from the menu above.",
     totalPay: "Total — payment on pickup only",
     name: "Name", namePh: "Your name", phone: "Mobile number",
-    fulfillment: "How you'll get it", pickup: "Pickup from the café", dineIn: "At the table",
+    fulfillment: "Dine-in or takeaway?", pickup: "Takeaway", dineIn: "Dine-in",
+    dineInTitle: "Pick your seat with your order",
+    dineInSub: "Dine-in: choose the date, time and your seat on the model — it is reserved for you with this very order.",
+    errSpot: "Choose your seat on the model first so we can prepare your dine-in order",
+    spotTaken: "Booked at this time", spotFree: "Available", spotYours: "Your choice",
+    loadingSpots: "Preparing the place model…", noSpots: "Seating is not bookable right now — choose takeaway or message us on WhatsApp.",
     notes: "Notes (optional)", orderNotesPh: "Less sugar, oat milk…",
     sending: "Sending your order…", sendOrder: "Send order",
     cartBar: (n: number) => `${n} ${n === 1 ? "item" : "items"} in your basket`,
@@ -302,6 +312,37 @@ function todayLocal(): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function riyadhToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+}
+
+/** أقرب وقت متاح للطلب المحلي بتوقيت الرياض (دوام ٦ صباحاً – ٢ فجراً). */
+function nextDineInSlot(): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date());
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const [y, mo, d, h, mi] = [get("year"), get("month"), get("day"), get("hour") % 24, get("minute")];
+  const datePlus = (days: number) => {
+    const dt = new Date(Date.UTC(y, mo - 1, d + days));
+    return dt.toISOString().slice(0, 10);
+  };
+  // دقائق «يوم العمل» الذي يبدأ ٦ صباحاً وينتهي ٢ فجراً
+  const businessMin = (slot: string) => {
+    const [sh, sm] = slot.split(":").map(Number);
+    return (sh! < 6 ? sh! + 24 : sh!) * 60 + sm!;
+  };
+  if (h >= 2 && h < 6) return { date: datePlus(0), time: "06:00" }; // مغلق، يفتح ٦ صباحاً
+  const nowMin = (h < 6 ? h + 24 : h) * 60 + mi;
+  const next = TIME_SLOTS.find((slot) => businessMin(slot) > nowMin);
+  if (!next) return { date: datePlus(0), time: "06:00" }; // بعد ١:٣٠ فجراً: يفتح ٦ صباحاً اليوم
+  // وقت بعد منتصف الليل وأنت في المساء يعني اليوم التالي
+  const wrapsToTomorrow = h >= 6 && Number(next.split(":")[0]) < 6;
+  return { date: datePlus(wrapsToTomorrow ? 1 : 0), time: next };
 }
 
 const inputCls =
@@ -1522,9 +1563,10 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
     refetchInterval: 5000,
   });
   const data = status.data;
+  const dineIn = data?.fulfillment === "dine_in";
   const steps =
     lang === "ar"
-      ? ["وصل للإدارة", "تم القبول", "قيد التحضير", "جاهز للاستلام"]
+      ? ["وصل للإدارة", "تم القبول", "قيد التحضير", dineIn ? "جاهز" : "جاهز للاستلام"]
       : ["Received", "Accepted", "Preparing", "Ready"];
   const stepIndex =
     data?.status === "ready" || data?.status === "completed"
@@ -1566,9 +1608,20 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
           </div>
         ))}
       </div>
+      {dineIn && data?.spotLabel ? (
+        <p className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 font-bold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+          {lang === "ar"
+            ? `محلي — مكانك: ${data.spotLabel}، يوم ${data.date} الساعة ${timeLabel(data.time, lang)}`
+            : `Dine-in — your seat: ${data.spotLabel}, on ${data.date} at ${timeLabel(data.time, lang)}`}
+        </p>
+      ) : null}
       <p className="mt-4 font-semibold text-[var(--accent)]">
         {data?.status === "ready"
-          ? lang === "ar" ? "طلبك جاهز، تفضّل للاستلام" : "Your order is ready for pickup"
+          ? dineIn
+            ? lang === "ar"
+              ? `طلبك جاهز وسيُقدَّم لك في مكانك: ${data?.spotLabel ?? ""}`
+              : `Your order is ready and will be served at your seat: ${data?.spotLabel ?? ""}`
+            : lang === "ar" ? "طلبك جاهز، تفضّل للاستلام" : "Your order is ready for pickup"
           : data?.status === "completed"
             ? lang === "ar" ? "تم تسليم طلبك، بالعافية" : "Order collected — enjoy"
             : data?.prepMinutes
@@ -1640,9 +1693,17 @@ function MenuView({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [fulfillment, setFulfillment] = useState<"pickup" | "dine_in">("pickup");
+  const [initialSlot] = useState(nextDineInSlot);
+  const [dineDate, setDineDate] = useState(initialSlot.date);
+  const [dineTime, setDineTime] = useState(initialSlot.time);
+  const [dineGuests, setDineGuests] = useState(2);
+  const [selectedSpot, setSelectedSpot] = useState<PlanSpot | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ code: string; totalHalalas: number } | null>(null);
+  const [done, setDone] = useState<{
+    code: string; totalHalalas: number; spotLabel: string;
+    date: string; time: string; guests: number | null; reservationCode: string;
+  } | null>(null);
   const [activeCategory, setActiveCategory] = useState("");
   const [sheetItem, setSheetItem] = useState<MenuItem | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -1696,6 +1757,21 @@ function MenuView({
     { label: t.moodDessert, match: (i) => i.name.includes("نوي") },
   ];
 
+  const dineSpotsQuery = useQuery({
+    queryKey: ["spots", dineDate, dineTime],
+    queryFn: () => api.getSpots({ date: dineDate, time: dineTime }),
+    enabled: fulfillment === "dine_in",
+    refetchInterval: fulfillment === "dine_in" ? 15000 : false,
+  });
+  const dineSpots = (dineSpotsQuery.data?.spots ?? []).filter((spot) => spot.active);
+  // إن صار المكان المختار محجوزاً أو أُوقف، نمسح الاختيار ليختار غيره
+  useEffect(() => {
+    if (!selectedSpot || !dineSpotsQuery.data) return;
+    const current = dineSpots.find((spot) => spot.id === selectedSpot.id);
+    if (!current || current.booked) setSelectedSpot(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dineSpotsQuery.data]);
+
   const order = useMutation({
     mutationFn: () =>
       api.placeOrder({
@@ -1703,6 +1779,10 @@ function MenuView({
         phone: phone.trim(),
         fulfillment,
         notes: notes.trim(),
+        spotId: fulfillment === "dine_in" ? selectedSpot?.id : undefined,
+        date: fulfillment === "dine_in" ? dineDate : undefined,
+        time: fulfillment === "dine_in" ? dineTime : undefined,
+        guests: fulfillment === "dine_in" ? dineGuests : undefined,
         items: cartLines.map((line) => ({
           menuItemId: line.item.id,
           quantity: line.quantity,
@@ -1731,6 +1811,11 @@ function MenuView({
       setError(t.errPhone);
       return;
     }
+    if (fulfillment === "dine_in" && (!selectedSpot || selectedSpot.booked)) {
+      setError(t.errSpot);
+      document.getElementById("dine-in-spots")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setError("");
     order.mutate();
   }
@@ -1743,6 +1828,13 @@ function MenuView({
         <p className="mt-3 leading-7 text-[var(--dim)]">
           {t.orderDone(done.code, price(done.totalHalalas, lang))}
         </p>
+        {done.spotLabel ? (
+          <p className="mx-auto mt-4 max-w-md rounded-3xl border border-emerald-300 bg-emerald-50 p-5 font-bold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+            {lang === "ar"
+              ? `طلبك محلي ومكانك محجوز معه: ${done.spotLabel}، يوم ${done.date} الساعة ${timeLabel(done.time, lang)}${done.guests ? `، ${done.guests} ${done.guests === 1 ? "ضيف" : "ضيوف"}` : ""}. اذكر رقم طلبك عند وصولك واجلس في مكانك.`
+              : `Dine-in — your seat is reserved with your order: ${done.spotLabel}, on ${done.date} at ${timeLabel(done.time, lang)}${done.guests ? `, ${done.guests} guests` : ""}. Mention your order number on arrival and take your seat.`}
+          </p>
+        ) : null}
         <OrderTracking code={done.code} lang={lang} />
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <a
@@ -2003,6 +2095,131 @@ function MenuView({
             ))}
           </div>
         </fieldset>
+
+        {fulfillment === "dine_in" ? (
+          <div id="dine-in-spots" className="mt-5 rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
+            <h4 className="font-display text-xl font-bold">{t.dineInTitle}</h4>
+            <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.dineInSub}</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <Field label={t.date}>
+                <input
+                  aria-label={t.date}
+                  type="date"
+                  className={inputCls}
+                  value={dineDate}
+                  min={riyadhToday()}
+                  onChange={(e) => setDineDate(e.target.value)}
+                />
+              </Field>
+              <Field label={t.time}>
+                <select
+                  aria-label={t.time}
+                  className={inputCls}
+                  value={dineTime}
+                  onChange={(e) => setDineTime(e.target.value)}
+                >
+                  {TIME_SLOTS.map((slot) => (
+                    <option key={slot} value={slot}>
+                      {timeLabel(slot, lang)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div>
+                <span className={labelCls}>{t.guests}</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    aria-label="−"
+                    onClick={() => setDineGuests(Math.max(1, dineGuests - 1))}
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]"
+                  >
+                    <Minus size={18} />
+                  </button>
+                  <span aria-label={t.guests} className="min-w-8 text-center text-lg font-bold">
+                    {dineGuests}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="+"
+                    onClick={() => setDineGuests(Math.min(20, dineGuests + 1))}
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
+              </div>
+            </div>
+            {dineSpotsQuery.isLoading ? (
+              <p className="mt-4 text-[var(--dim)]">{t.loadingSpots}</p>
+            ) : dineSpots.length === 0 ? (
+              <p className="mt-4 font-semibold text-red-700 dark:text-red-400">{t.noSpots}</p>
+            ) : (
+              <>
+                <div className="mt-4">
+                  <FloorPlan
+                    spots={dineSpots}
+                    selectedId={selectedSpot?.id ?? null}
+                    lang={lang}
+                    onSelect={(spot) => {
+                      setSelectedSpot(spot);
+                      setDineGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
+                      setError("");
+                    }}
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold text-[var(--dim)]">
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#4d7c0f] ring-2 ring-white" />
+                    {t.spotFree}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#b91c1c] ring-2 ring-white" />
+                    {t.spotTaken}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="h-3 w-3 rounded-full bg-[#d97706] ring-2 ring-white" />
+                    {t.spotYours}
+                  </span>
+                  <span>{lang === "ar" ? "الجلسات الخارجية مفتوحة للجميع دون حجز" : "Outdoor seating is open to everyone, no booking"}</span>
+                  {selectedSpot ? (
+                    <span className="ms-auto rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-bold text-[var(--on-accent)]">
+                      {selectedSpot.label} · {lang === "ar" ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label={lang === "ar" ? "أماكن الجلوس" : "Seating spots"}>
+                  {dineSpots.map((spot) => {
+                    const selected = selectedSpot?.id === spot.id;
+                    return (
+                      <button
+                        key={spot.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={`${spot.label}${spot.booked ? ` — ${t.spotTaken}` : ""}`}
+                        disabled={spot.booked}
+                        onClick={() => {
+                          setSelectedSpot(spot);
+                          setError("");
+                        }}
+                        className={`rounded-full border-2 px-3.5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 ${
+                          selected
+                            ? "animate-pop border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] shadow"
+                            : spot.booked
+                              ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] text-[var(--dim)] line-through opacity-60"
+                              : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                        }`}
+                      >
+                        {spot.label} · {lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
 
         <div className="mt-4">
           <Field label={t.notes}>

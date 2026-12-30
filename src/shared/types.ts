@@ -44,6 +44,13 @@ export interface Order {
   customerName: string;
   phone: string;
   fulfillment: "pickup" | "dine_in";
+  /** محلي فقط: المكان المحجوز مع الطلب نفسه */
+  spotId?: string | null;
+  spotLabel?: string;
+  dineInDate?: string;
+  dineInTime?: string;
+  guests?: number | null;
+  reservationCode?: string;
   notes: string;
   totalHalalas: number;
   status: OrderStatus;

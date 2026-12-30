@@ -53,9 +53,11 @@ function orderWaText(order: Order): string {
   const hello = `مرحباً ${order.customerName}، معك Welo كافيه.`;
   switch (order.status) {
     case "ready":
-      return `${hello}\nطلبك ${order.code} جاهز للاستلام الآن. المجموع ${sar(order.totalHalalas)} والدفع عند الاستلام. ننتظرك!`;
+      return order.fulfillment === "dine_in"
+        ? `${hello}\nطلبك ${order.code} جاهز وسيُقدَّم لك في مكانك: ${order.spotLabel || "مكانك المحجوز"}${order.dineInDate ? ` يوم ${order.dineInDate}` : ""}${order.dineInTime ? ` الساعة ${timeLabel(order.dineInTime)}` : ""}. المجموع ${sar(order.totalHalalas)} والدفع عند الاستلام. بالعافية!`
+        : `${hello}\nطلبك ${order.code} جاهز للاستلام الآن. المجموع ${sar(order.totalHalalas)} والدفع عند الاستلام. ننتظرك!`;
     case "accepted":
-      return `${hello}\nتم قبول طلبك ${order.code}${order.prepMinutes ? ` وسيكون جاهزاً خلال ${order.prepMinutes} دقيقة تقريباً` : ""}.`;
+      return `${hello}\nتم قبول طلبك ${order.code}${order.fulfillment === "dine_in" && order.spotLabel ? `، ومكانك محجوز: ${order.spotLabel}${order.dineInDate ? ` يوم ${order.dineInDate}` : ""}${order.dineInTime ? ` الساعة ${timeLabel(order.dineInTime)}` : ""}` : ""}${order.prepMinutes ? ` وسيكون جاهزاً خلال ${order.prepMinutes} دقيقة تقريباً` : ""}.`;
     case "preparing":
       return `${hello}\nطلبك ${order.code} قيد التحضير الآن، وسنعلمك فور جاهزيته.`;
     case "rejected":
@@ -694,9 +696,24 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
       <p className="mt-2 font-semibold">
         {order.customerName}
         <span className="text-[var(--dim)]">
-          {" "}· {order.fulfillment === "pickup" ? "استلام من الكافيه" : "على الطاولة"} · الدفع عند الاستلام
+          {" "}· {order.fulfillment === "pickup" ? "سفري" : "محلي"} · الدفع عند الاستلام
         </span>
       </p>
+      {order.fulfillment === "dine_in" ? (
+        <p className="mt-2 rounded-2xl bg-emerald-50 px-3.5 py-2.5 font-bold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+          محلي — {order.spotLabel || "مكان غير محدد"}
+          {order.dineInDate ? ` · يوم ${order.dineInDate}` : ""}
+          {order.dineInTime ? ` · الساعة ${timeLabel(order.dineInTime)}` : ""}
+          {order.guests ? ` · ${order.guests} ${order.guests === 1 ? "ضيف" : "ضيوف"}` : ""}
+          {order.reservationCode ? (
+            <span className="font-semibold"> · حجز <span dir="ltr">{order.reservationCode}</span></span>
+          ) : null}
+        </p>
+      ) : (
+        <p className="mt-2 inline-block rounded-full bg-[var(--surface-2)] px-3.5 py-1.5 text-sm font-bold text-[var(--dim)]">
+          سفري — استلام من الكافيه
+        </p>
+      )}
       <p className="mt-1 flex flex-wrap gap-2 text-sm">
         <a href={`tel:${order.phone}`} className="flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-3 py-1 font-bold" aria-label={`اتصال بـ ${order.customerName}`}>
           <Phone size={14} /> <span dir="ltr">{order.phone}</span>

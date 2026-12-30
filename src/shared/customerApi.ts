@@ -75,9 +75,50 @@ export const api = {
     fulfillment: "pickup" | "dine_in";
     notes: string;
     items: { menuItemId: string; quantity: number }[];
-  }): Promise<{ code: string; totalHalalas: number }> {
+    /** محلي فقط: المكان والتاريخ والوقت وعدد الضيوف مع الطلب نفسه */
+    spotId?: string;
+    date?: string;
+    time?: string;
+    guests?: number;
+  }): Promise<{
+    code: string;
+    totalHalalas: number;
+    spotLabel: string;
+    date: string;
+    time: string;
+    guests: number | null;
+    reservationCode: string;
+  }> {
     const db = getDb();
     try {
+      const dineIn = args.fulfillment === "dine_in";
+      let spotLabel = "";
+      let holdRef: ReturnType<typeof doc> | null = null;
+      const dineDate = dineIn ? (args.date ?? "") : "";
+      const dineTime = dineIn ? (args.time ?? "") : "";
+      const guests = dineIn
+        ? Math.max(1, Math.min(20, Math.floor(args.guests ?? 1)))
+        : null;
+      if (dineIn) {
+        if (!args.spotId) {
+          throw new Error("اختر مكانك من نموذج المكان أولاً عشان نجهّز طلبك محلي");
+        }
+        if (!dineDate || dineDate < todayRiyadh()) {
+          throw new Error("التاريخ المختار مضى، اختر تاريخاً قادماً");
+        }
+        if (!timeSlots().includes(dineTime)) {
+          throw new Error("الوقت خارج ساعات الدوام (٦ صباحاً – ٢ فجراً)");
+        }
+        const spotSnap = await getDoc(doc(db, "spots", args.spotId));
+        if (!spotSnap.exists() || spotSnap.data().active !== true) {
+          throw new Error("هذا المكان غير متاح للحجز، اختر مكاناً آخر");
+        }
+        spotLabel = String(spotSnap.data().label ?? "");
+        holdRef = doc(db, "spotHolds", holdId(dineDate, dineTime, args.spotId, null));
+        if ((await getDoc(holdRef)).exists()) {
+          throw new Error("هذا المكان محجوز في هذا الوقت، اختر مكاناً أو وقتاً آخر");
+        }
+      }
       // الأسعار تُقرأ لحظة الطلب من المنيو الحالي، لا من السلة
       const lines: {
         menuItemId: string;
@@ -103,16 +144,25 @@ export const api = {
       }
       if (lines.length === 0) throw new Error("اختر صنفاً واحداً على الأقل من المنيو");
 
-      // إعادة المحاولة عند تصادم رقم الطلب (نادر جداً)
+      // إعادة المحاولة عند تصادم رقم الطلب/الحجز (نادر جداً).
+      // الطلب المحلي وحجزه وحجز مكانه في دفعة واحدة: إما كلها أو لا شيء.
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = makeCode("W");
+        const reservationCode = dineIn ? makeCode("R") : "";
         const orderRef = doc(collection(db, "orders"));
+        const reservationRef = dineIn ? doc(collection(db, "reservations")) : null;
         const batch = writeBatch(db);
         batch.set(orderRef, {
           code,
           customerName: args.customerName,
           phone: args.phone,
           fulfillment: args.fulfillment,
+          spotId: dineIn ? args.spotId : null,
+          spotLabel,
+          dineInDate: dineDate,
+          dineInTime: dineTime,
+          guests,
+          reservationCode,
           notes: args.notes,
           totalHalalas: total,
           status: "new",
@@ -130,13 +180,77 @@ export const api = {
           prepMinutes: null,
           rejectReason: "",
           totalHalalas: total,
+          fulfillment: args.fulfillment,
+          spotLabel,
+          date: dineDate,
+          time: dineTime,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        if (dineIn && reservationRef && holdRef) {
+          batch.set(reservationRef, {
+            code: reservationCode,
+            customerName: args.customerName,
+            phone: args.phone,
+            date: dineDate,
+            time: dineTime,
+            guests,
+            tableNo: null,
+            spotId: args.spotId,
+            spotLabel,
+            section: "any",
+            notes: `طلب محلي مرتبط بالطلب ${code}${args.notes ? ` — ملاحظة الزبون: ${args.notes}` : ""}`.slice(0, 300),
+            status: "pending",
+            rejectReason: "",
+            handledBy: "",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(doc(db, "reservationStatus", reservationCode), {
+            code: reservationCode,
+            reservationId: reservationRef.id,
+            status: "pending",
+            rejectReason: "",
+            tableNo: null,
+            spotLabel,
+            date: dineDate,
+            time: dineTime,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          // وجود وثيقة الحجز يمنع أي حجز ثانٍ لنفس المكان والوقت
+          batch.set(holdRef, {
+            date: dineDate,
+            time: dineTime,
+            spotId: args.spotId,
+            tableNo: null,
+            reservationId: reservationRef.id,
+            createdAt: serverTimestamp(),
+          });
+        }
+        const result = {
+          code,
+          totalHalalas: total,
+          spotLabel,
+          date: dineDate,
+          time: dineTime,
+          guests,
+          reservationCode,
+        };
         try {
           await batch.commit();
-          return { code, totalHalalas: total };
+          return result;
         } catch (err) {
+          // إن حُجز المكان للتو من زبون آخر نقولها صراحة ولا نعيد
+          // المحاولة، حتى لا يتكرر الطلب أو يُحجز مكان لم يختره الزبون.
+          if (dineIn && holdRef && reservationRef) {
+            const holdSnap = await getDoc(holdRef).catch(() => null);
+            if (holdSnap?.exists()) {
+              // دفعتنا نفسها نجحت رغم خطأ الشبكة
+              if (holdSnap.data().reservationId === reservationRef.id) return result;
+              throw new Error("هذا المكان محجوز في هذا الوقت، اختر مكاناً أو وقتاً آخر");
+            }
+          }
           const codeErr =
             err && typeof err === "object" && "code" in err
               ? String((err as { code: unknown }).code)
@@ -157,10 +271,18 @@ export const api = {
     rejectReason: string;
     totalHalalas: number;
     updatedAt: string;
+    fulfillment: "pickup" | "dine_in";
+    spotLabel: string;
+    date: string;
+    time: string;
   }> {
     const snap = await getDoc(doc(getDb(), "orderStatus", args.code.trim().toUpperCase()));
     if (!snap.exists()) {
-      return { found: false, status: null, prepMinutes: null, rejectReason: "", totalHalalas: 0, updatedAt: "" };
+      return {
+        found: false, status: null, prepMinutes: null, rejectReason: "",
+        totalHalalas: 0, updatedAt: "", fulfillment: "pickup",
+        spotLabel: "", date: "", time: "",
+      };
     }
     const data = snap.data();
     return {
@@ -170,6 +292,10 @@ export const api = {
       rejectReason: String(data.rejectReason ?? ""),
       totalHalalas: typeof data.totalHalalas === "number" ? data.totalHalalas : 0,
       updatedAt: tsToIso(data.updatedAt),
+      fulfillment: data.fulfillment === "dine_in" ? "dine_in" : "pickup",
+      spotLabel: String(data.spotLabel ?? ""),
+      date: String(data.date ?? ""),
+      time: String(data.time ?? ""),
     };
   },
 
