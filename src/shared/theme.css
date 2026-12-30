@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Marcellus&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -26,18 +26,21 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #faf7f0;
-  --surface: #ffffff;
-  --surface-2: #f1ead9;
-  --text: #171310;
-  --dim: #6f6257;
-  --border: #e6ddd0;
-  --accent: #b45309;
+  --bg: #f7f1e6;
+  --surface: #fffdf8;
+  --surface-2: #efe3cd;
+  --text: #1d150e;
+  --dim: #6d5b45;
+  --border: #e0cfb0;
+  --accent: #96600a;
   --on-accent: #fff8ec;
   --deep: #14100d;
   --deep-2: #211a14;
   --sand: #f1ead9;
-  --brass: #d97706;
+  --brass: #c98a1b;
+  --gold-1: #f6d47c;
+  --gold-2: #d97706;
+  --gold-3: #9a6206;
   --sage: #6f7f5e;
   --radius: 16px;
   --space-surface: var(--surface);
@@ -54,25 +57,25 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #120e0b;
-  --surface: #1e1813;
-  --surface-2: #2a2119;
-  --text: #f0e4cf;
-  --dim: #b39d7d;
-  --border: #453322;
-  --accent: #f0c75e;
+  --bg: #0f0c09;
+  --surface: #1c1611;
+  --surface-2: #2b2115;
+  --text: #f3e9d6;
+  --dim: #c9b18c;
+  --border: #4a3823;
+  --accent: #eec25f;
   --on-accent: #241a05;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #faf7f0;
-  --surface: #ffffff;
-  --surface-2: #f1ead9;
-  --text: #171310;
-  --dim: #6f6257;
-  --border: #e6ddd0;
-  --accent: #b45309;
+  --bg: #f7f1e6;
+  --surface: #fffdf8;
+  --surface-2: #efe3cd;
+  --text: #1d150e;
+  --dim: #6d5b45;
+  --border: #e0cfb0;
+  --accent: #96600a;
   --on-accent: #fff8ec;
 }
 
@@ -363,4 +366,141 @@ html {
     button:active { transform: none; }
     body { transition: none; }
   }
+}
+
+/* ============================================================
+   لمسة فاخرة: إسبريسو عميق + ذهبي نحاسي + كريمي، زجاج وحبيبات
+   ============================================================ */
+body {
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(217, 119, 6, 0.10), transparent 60%),
+    radial-gradient(900px 480px at 8% 0%, rgba(194, 20, 64, 0.05), transparent 55%),
+    var(--bg);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+/* حبيبات فيلم خفيفة جداً فوق كل شيء، بلا تفاعل */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+::selection { background: rgba(217, 119, 6, 0.35); }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(var(--gold-2), var(--gold-3));
+  border-radius: 8px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-track { background: transparent; }
+
+/* أهداف لمس مريحة في موقع الزبائن (آيفون أولاً) */
+.welo-customer button { min-height: 2.75rem; }
+.welo-customer input, .welo-customer select { min-height: 3rem; }
+
+/* زر ذهبي رئيسي */
+.btn-gold {
+  background: linear-gradient(135deg, var(--gold-1) 0%, #e8a83e 38%, var(--gold-2) 68%, var(--gold-3) 115%);
+  color: #241a05;
+  box-shadow: 0 10px 26px rgba(217, 119, 6, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.btn-gold:hover { box-shadow: 0 16px 34px rgba(217, 119, 6, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+
+/* نص ذهبي متدرج للعلامة والأسعار الكبيرة */
+.gold-text {
+  background: linear-gradient(100deg, #8a5a08 0%, var(--gold-2) 34%, var(--gold-1) 52%, var(--gold-2) 72%, #8a5a08 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme="dark"] .gold-text {
+  background: linear-gradient(100deg, #b97e14 0%, var(--gold-1) 38%, #fff3cf 52%, var(--gold-1) 68%, #b97e14 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* أرقام الأسعار بخط لاتيني أنيق */
+.font-price {
+  font-family: "Marcellus", "Amiri", serif;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* عنوان صغير فوق الأقسام بخطين ذهبيين */
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+.kicker::before, .kicker::after {
+  content: "";
+  height: 1px;
+  width: 2.4rem;
+  background: linear-gradient(to left, transparent, var(--gold-2));
+}
+.kicker::after { background: linear-gradient(to right, transparent, var(--gold-2)); }
+.kicker-on-dark { color: #f0c75e; }
+
+/* فاصل زخرفي: خط — معيّن — خط */
+.ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+}
+.ornament::before, .ornament::after {
+  content: "";
+  height: 1px;
+  width: min(7rem, 26vw);
+  background: linear-gradient(to left, transparent, rgba(217, 119, 6, 0.65));
+}
+.ornament::after { background: linear-gradient(to right, transparent, rgba(217, 119, 6, 0.65)); }
+.ornament > span {
+  width: 7px; height: 7px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--gold-1), var(--gold-2));
+  box-shadow: 0 0 10px rgba(217, 119, 6, 0.55);
+}
+
+/* بطاقة فاخرة: تدرج سطحي + حد ذهبي خفيف + ظل عميق */
+.premium-card {
+  background: linear-gradient(165deg, var(--surface) 0%, var(--surface) 55%, var(--surface-2) 135%);
+  border: 1px solid color-mix(in srgb, var(--border) 72%, var(--gold-2) 28%);
+  box-shadow: 0 18px 42px rgba(24, 14, 4, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+:root[data-theme="dark"] .premium-card {
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(246, 212, 124, 0.10);
+}
+
+/* لوح زجاجي */
+.glass {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  border: 1px solid color-mix(in srgb, var(--border) 65%, var(--gold-2) 35%);
+}
+
+/* خط إرشاد التمرير في الواجهة */
+@keyframes welo-scroll-cue {
+  0% { transform: scaleY(0); transform-origin: top; opacity: 0; }
+  35% { transform: scaleY(1); transform-origin: top; opacity: 1; }
+  65% { transform: scaleY(1); transform-origin: bottom; opacity: 1; }
+  100% { transform: scaleY(0); transform-origin: bottom; opacity: 0; }
+}
+.animate-scroll-cue { animation: welo-scroll-cue 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-scroll-cue { animation: none; }
+  body::after { display: none; }
 }

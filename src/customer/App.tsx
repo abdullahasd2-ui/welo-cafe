@@ -307,8 +307,8 @@ function nextDineInSlot(): { date: string; time: string } {
 }
 
 const inputCls =
-  "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
-const labelCls = "mb-1 block text-sm font-medium text-[var(--text)]";
+  "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] shadow-[inset_0_2px_6px_rgba(24,14,4,0.06)] outline-none transition-all duration-300 placeholder:text-[var(--dim)]/70 focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
+const labelCls = "mb-1.5 block text-sm font-bold text-[var(--text)]";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -348,6 +348,16 @@ function ProductVisual({ item, large = false, lang }: { item: MenuItem; large?: 
   return (
     <div className="flex flex-col items-center">
       <div className="animate-drift relative select-none" style={{ width, maxWidth: "82vw" }}>
+        <div
+          aria-hidden
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            width: width * 0.94,
+            height: width * 0.94,
+            background:
+              "radial-gradient(circle, rgba(246,212,124,0.30) 0%, rgba(217,119,6,0.12) 46%, transparent 68%)",
+          }}
+        />
         <div
           aria-hidden
           className="absolute left-1/2 -translate-x-1/2 rounded-[50%]"
@@ -508,7 +518,7 @@ function MainVideo({ lang }: { lang: Lang }) {
         aria-hidden
         className="absolute -inset-3 rounded-[2.6rem] bg-gradient-to-b from-[#f0c75e]/60 via-[#d97706]/35 to-transparent blur-md"
       />
-      <div className="relative overflow-hidden rounded-[2rem] bg-black shadow-2xl ring-1 ring-white/25">
+      <div className="relative overflow-hidden rounded-[2rem] bg-black shadow-[0_34px_70px_rgba(0,0,0,0.5)] ring-1 ring-[#f0c75e]/40">
         <video
           ref={videoRef}
           src={filmMp4}
@@ -541,15 +551,15 @@ function MainVideo({ lang }: { lang: Lang }) {
           onClick={toggleSound}
           aria-label={muted ? t.soundOn : t.soundOff}
           aria-pressed={!muted}
-          className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
+          className="absolute bottom-3 left-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
         >
           {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
         </button>
       </div>
-      <span className="animate-float absolute -right-2 top-6 flex items-center gap-1.5 rounded-full bg-[#f0c75e] px-3.5 py-2 text-sm font-bold text-[#241a05] shadow-lg">
+      <span className="btn-gold animate-float absolute -right-2 top-6 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold">
         <Sparkles size={16} /> {t.from6am}
       </span>
-      <span className="absolute -left-2 bottom-10 flex items-center gap-1.5 rounded-full bg-[#14100d]/90 px-3.5 py-2 text-sm font-bold text-[#f7f1e3] shadow-lg">
+      <span className="absolute -left-2 bottom-10 flex items-center gap-1.5 rounded-full border border-[#f0c75e]/35 bg-[#14100d]/85 px-3.5 py-2 text-sm font-bold text-[#f7f1e3] shadow-lg backdrop-blur">
         <MapPin size={16} className="text-[#f0c75e]" /> {t.qurtuba}
       </span>
     </div>
@@ -562,7 +572,7 @@ function Steps({ items }: { items: { title: string; text: string }[] }) {
       {items.map((step, i) => (
         <li
           key={step.title}
-          className="group relative overflow-hidden rounded-[1.8rem] border border-[var(--border)] bg-[var(--surface)] p-5 pt-6 transition-all duration-500 hover:-translate-y-1 hover:border-[var(--accent)]/60 hover:shadow-[0_14px_32px_rgba(60,35,10,0.12)]"
+          className="premium-card group relative overflow-hidden rounded-[1.8rem] p-5 pt-6 transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_24px_48px_rgba(60,35,10,0.20)]"
           style={{ transitionDelay: `${i * 40}ms` }}
         >
           <span
@@ -571,10 +581,10 @@ function Steps({ items }: { items: { title: string; text: string }[] }) {
           >
             {i + 1}
           </span>
-          <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-lg font-bold text-[var(--on-accent)] shadow">
+          <span className="btn-gold font-price relative flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold">
             {i + 1}
           </span>
-          <p className="relative mt-3 text-lg font-bold">{step.title}</p>
+          <p className="font-display relative mt-3 text-xl font-bold">{step.title}</p>
           <p className="relative mt-1 leading-7 text-[var(--dim)]">{step.text}</p>
         </li>
       ))}
@@ -594,12 +604,13 @@ function ContactFooter({ lang }: { lang: Lang }) {
     { label: t.loyalty, handle: t.loyaltyHandle, href: LOYALTY, icon: <Crown size={22} /> },
   ];
   return (
-    <footer className="mt-14 border-t border-[var(--border)] pt-10">
+    <footer className="mt-16 pt-4">
+      <div aria-hidden className="ornament mb-10"><span /></div>
       <div className="flex items-center gap-3">
         <img
           src={logoImg}
           alt={t.logoAlt}
-          className="h-12 w-12 rounded-full border border-[var(--border)] object-cover"
+          className="h-12 w-12 rounded-full object-cover ring-2 ring-[var(--accent)]/40"
         />
         <div>
           <h2 className="font-display text-3xl font-bold">{t.contactTitle}</h2>
@@ -614,9 +625,9 @@ function ContactFooter({ lang }: { lang: Lang }) {
             target="_blank"
             rel="noreferrer"
             aria-label={`${link.label} Welo ${link.handle}`}
-            className="group rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 transition-all duration-400 hover:-translate-y-1 hover:border-[var(--accent)] hover:shadow-[0_14px_32px_rgba(60,35,10,0.12)] active:scale-95"
+            className="premium-card group rounded-3xl p-4 transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_22px_44px_rgba(60,35,10,0.20)] active:scale-95"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--accent)] transition-all duration-400 group-hover:scale-110 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--accent)]/30 bg-[var(--surface-2)] text-[var(--accent)] transition-all duration-400 group-hover:scale-110 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)]">
               {link.icon}
             </span>
             <span className="mt-3 block font-bold">{link.label}</span>
@@ -628,9 +639,9 @@ function ContactFooter({ lang }: { lang: Lang }) {
         <a
           href={PHONE_TEL}
           aria-label={`${t.call} Welo ${PHONE_DISPLAY}`}
-          className="group rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 transition-all duration-400 hover:-translate-y-1 hover:border-[var(--accent)] hover:shadow-[0_14px_32px_rgba(60,35,10,0.12)] active:scale-95"
+          className="premium-card group rounded-3xl p-4 transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_22px_44px_rgba(60,35,10,0.20)] active:scale-95"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--accent)] transition-all duration-400 group-hover:scale-110 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--accent)]/30 bg-[var(--surface-2)] text-[var(--accent)] transition-all duration-400 group-hover:scale-110 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)]">
             <Phone size={22} />
           </span>
           <span className="mt-3 block font-bold">{t.call}</span>
@@ -639,7 +650,10 @@ function ContactFooter({ lang }: { lang: Lang }) {
           </span>
         </a>
       </div>
-      <p className="mt-8 text-center text-sm text-[var(--dim)]">
+      <p dir="ltr" aria-hidden className="font-brand mt-12 text-center text-4xl leading-none opacity-25">
+        Welo
+      </p>
+      <p className="mt-3 pb-2 text-center text-sm text-[var(--dim)]">
         {t.footerLine}
       </p>
     </footer>
@@ -677,7 +691,7 @@ function ScrollChrome({ lang }: { lang: Lang }) {
       <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-[3px] bg-transparent">
         <div
           ref={barRef}
-          className="h-full w-full origin-right bg-gradient-to-l from-[#d97706] via-[#f0c75e] to-[#c21440] [transform:scaleX(0)]"
+          className="h-full w-full origin-right bg-gradient-to-l from-[#9a6206] via-[#f0c75e] to-[#d97706] shadow-[0_0_12px_rgba(240,199,94,0.7)] [transform:scaleX(0)]"
         />
       </div>
       {showTop ? (
@@ -685,7 +699,7 @@ function ScrollChrome({ lang }: { lang: Lang }) {
           type="button"
           aria-label={STR[lang].backToTop}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="animate-pop fixed bottom-safe-offset-24 end-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--deep)] text-[#f7f1e3] shadow-xl transition-all duration-300 hover:-translate-y-0.5 active:scale-90 sm:bottom-6"
+          className="animate-pop fixed bottom-safe-offset-24 end-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#f0c75e]/40 bg-[var(--deep)]/92 text-[#f0c75e] shadow-xl backdrop-blur transition-all duration-300 hover:-translate-y-0.5 active:scale-90 sm:bottom-6"
         >
           <ArrowUp size={20} />
         </button>
@@ -739,10 +753,10 @@ export function App() {
   ];
 
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="welo-customer min-h-screen text-[var(--text)]">
       <ScrollChrome lang={lang} />
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 pt-safe shadow-[0_6px_24px_rgba(60,35,10,0.06)] backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-40 border-b border-[var(--accent)]/20 bg-[var(--bg)]/82 pt-safe shadow-[0_10px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <button
             type="button"
             onClick={() => setView("home")}
@@ -752,23 +766,23 @@ export function App() {
             <img
               src={logoImg}
               alt={t.logoAlt}
-              className="h-10 w-10 rounded-full border border-[var(--border)] object-cover"
+              className="h-11 w-11 rounded-full object-cover shadow ring-2 ring-[var(--accent)]/45"
             />
-            <span dir="ltr" className="font-brand text-[1.7rem] leading-none">
+            <span dir="ltr" className="font-brand gold-text text-[1.85rem] leading-none">
               Welo
             </span>
           </button>
-          <nav aria-label={t.home} className="hidden items-center gap-1 sm:flex">
+          <nav aria-label={t.home} className="glass hidden items-center gap-1 rounded-full p-1 sm:flex">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => setView(tab.key)}
                 aria-current={view === tab.key ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition-all duration-300 active:scale-95 ${
+                className={`rounded-full px-5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 ${
                   view === tab.key
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "text-[var(--dim)] hover:text-[var(--text)]"
+                    ? "btn-gold"
+                    : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                 }`}
               >
                 {tab.label}
@@ -785,7 +799,7 @@ export function App() {
                   : lang === "ar" ? "التبديل للوضع الليلي" : "Switch to dark mode"
               }
               aria-pressed={theme === "light"}
-              className="flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-2 text-sm font-bold transition-all duration-300 active:scale-95"
+              className="glass flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
             >
               <span key={theme} className="animate-theme-spin inline-flex">{theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}</span>
               <span className="hidden sm:inline">
@@ -798,14 +812,14 @@ export function App() {
               type="button"
               onClick={() => setLang(lang === "ar" ? "en" : "ar")}
               aria-label={lang === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-              className="rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-bold"
+              className="glass rounded-full px-4 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
             >
               {t.langToggle}
             </button>
           <a
             href={PHONE_TEL}
             aria-label={`${t.call} Welo ${PHONE_DISPLAY}`}
-            className="flex items-center gap-2 rounded-full border border-[var(--border)] px-3 py-2 text-sm font-medium"
+            className="glass flex min-h-11 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
           >
             <Phone size={16} />
             <span dir="ltr" className="hidden md:inline">
@@ -817,7 +831,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pb-32 sm:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pb-32 sm:px-6 sm:pb-20">
         <div key={view} className="animate-page-in">
         {view === "home" && (
           <HomeView
@@ -838,7 +852,7 @@ export function App() {
 
       <nav
         aria-label={t.home}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] pb-safe sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--accent)]/25 bg-[var(--surface)]/88 pb-safe shadow-[0_-12px_34px_rgba(24,14,4,0.16)] backdrop-blur-xl sm:hidden"
       >
         <div className="flex">
           {tabs.map((tab) => (
@@ -847,11 +861,11 @@ export function App() {
               type="button"
               onClick={() => setView(tab.key)}
               aria-current={view === tab.key ? "page" : undefined}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs font-medium transition-colors duration-300 active:scale-95 ${
+              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-bold transition-colors duration-300 active:scale-95 ${
                 view === tab.key ? "text-[var(--accent)]" : "text-[var(--dim)]"
               }`}
             >
-              <span className={view === tab.key ? "animate-pop" : ""}>{tab.icon}</span>
+              <span className={`flex items-center justify-center rounded-full px-4 py-1 transition-all duration-300 ${view === tab.key ? "animate-pop bg-[var(--accent)]/16 ring-1 ring-[var(--accent)]/35" : ""}`}>{tab.icon}</span>
               {tab.label}
             </button>
           ))}
@@ -939,7 +953,7 @@ function AddButton({
       className={
         (dark
           ? "flex shrink-0 items-center gap-1 rounded-full bg-[#f0c75e] px-4 py-2.5 font-bold text-[#241a05] shadow transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#ffd97a] hover:shadow-lg active:scale-90"
-          : "btn-sheen flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-4 py-2.5 font-semibold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg active:scale-90") +
+          : "btn-sheen btn-gold flex shrink-0 items-center gap-1 rounded-full px-5 py-2.5 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-90") +
         (added ? " animate-pop" : "")
       }
     >
@@ -983,8 +997,8 @@ function HeroScene({ lang }: { lang: Lang }) {
   const cupRef = useRef<HTMLDivElement | null>(null);
   const steamRef = useRef<HTMLDivElement | null>(null);
   const sloganRef = useRef<HTMLParagraphElement | null>(null);
-  const hintRef = useRef<HTMLParagraphElement | null>(null);
-  const chipRef = useRef<HTMLParagraphElement | null>(null);
+  const hintRef = useRef<HTMLDivElement | null>(null);
+  const chipRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const st = useRef({
@@ -992,6 +1006,7 @@ function HeroScene({ lang }: { lang: Lang }) {
     raf: 0, lastT: 0, startedAt: 0, done: false,
   });
   const DURATION = 2900;
+  const openNow = useOpenNow();
   // نسخة صامتة خفيفة من الفيلم للخلفية: بلا مسار صوتي يسمح iPad Safari
   // بتشغيلها تلقائياً، وأول لمسة تعيد المحاولة إن منعها وضع الطاقة.
   useInlineAutoplay(videoRef, { alwaysMuted: true, pauseOffscreen: true });
@@ -1108,7 +1123,7 @@ function HeroScene({ lang }: { lang: Lang }) {
   return (
     <div
       ref={rootRef}
-      className="relative -mx-4 overflow-hidden bg-[#14100d] bg-cover bg-center"
+      className="relative -mx-4 overflow-hidden sm:-mx-6 bg-[#14100d] bg-cover bg-center"
       style={{ backgroundImage: `url(${filmPoster})` }}
     >
       {/* فيديو Welo الرسمي خلفية حية للمقدمة، والصورة الرسمية خلفه فوراً
@@ -1128,8 +1143,14 @@ function HeroScene({ lang }: { lang: Lang }) {
       />
       <div
         aria-hidden
-        className="absolute inset-0 bg-gradient-to-b from-[#14100d]/78 via-[#14100d]/42 to-[#14100d]/88"
+        className="absolute inset-0 bg-gradient-to-b from-[#14100d]/78 via-[#14100d]/42 to-[#14100d]/90"
       />
+      <div
+        aria-hidden
+        className="absolute inset-0"
+        style={{ background: "radial-gradient(ellipse 90% 70% at 50% 42%, transparent 40%, rgba(10,6,3,0.55) 100%)" }}
+      />
+      <div aria-hidden className="pointer-events-none absolute inset-3 z-10 rounded-[1.8rem] border border-[#f0c75e]/22 sm:inset-4" />
       <button
         type="button"
         aria-label={lang === "ar" ? "تخطي المقدمة" : "Skip intro"}
@@ -1141,13 +1162,19 @@ function HeroScene({ lang }: { lang: Lang }) {
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
       >
-        <p
-          ref={chipRef}
-          className="flex items-center gap-2 text-sm font-semibold tracking-wide text-[#f3e9d2]"
-        >
-          <MapPin size={15} className="text-[#f0c75e]" />
-          {t.chipPlace} · {t.chipHours}
-        </p>
+        <div ref={chipRef} className="flex flex-wrap items-center justify-center gap-2">
+          <span className="flex items-center gap-2 rounded-full border border-[#f0c75e]/35 bg-[#14100d]/55 px-4 py-2 text-sm font-bold text-[#f7f1e3] backdrop-blur-md">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${openNow ? "bg-emerald-400" : "bg-red-400"}`} />
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${openNow ? "bg-emerald-400" : "bg-red-400"}`} />
+            </span>
+            {openNow ? t.openNow : t.opensAt6}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-full border border-white/18 bg-[#14100d]/45 px-4 py-2 text-sm font-semibold text-[#f3e9d2] backdrop-blur-md">
+            <MapPin size={15} className="text-[#f0c75e]" />
+            {t.chipPlace} · {t.chipHours}
+          </span>
+        </div>
 
         <div className="relative flex w-full flex-1 items-center justify-center">
           {/* اسم العلامة كلمة واحدة بحروفها الأصلية، واضح كاملاً فوق الخلفية */}
@@ -1159,7 +1186,7 @@ function HeroScene({ lang }: { lang: Lang }) {
             style={{
               fontSize: "clamp(4rem, 16.5vw, 10.5rem)",
               transform: "translate(-50%, -50%)",
-              textShadow: "0 10px 44px rgba(0,0,0,0.55), 0 2px 10px rgba(0,0,0,0.6)",
+              textShadow: "0 14px 54px rgba(0,0,0,0.6), 0 2px 12px rgba(0,0,0,0.65), 0 0 90px rgba(240,199,94,0.28)",
             }}
           >
             {"Welo".split("").map((letter, i) => (
@@ -1252,20 +1279,20 @@ function HeroScene({ lang }: { lang: Lang }) {
           >
             {t.heroSlogan1} {t.heroSlogan2}
           </p>
-          <p
-            ref={hintRef}
-            className="mt-1 flex items-center gap-2 text-sm font-medium text-[#f3e9d2] opacity-0"
-          >
-            <Sparkles size={15} className="animate-pulse text-[#f0c75e]" />
-            {t.scrollHint}
-          </p>
+          <div ref={hintRef} className="mt-2 flex flex-col items-center gap-1.5 opacity-0">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#f3e9d2]">
+              <Sparkles size={15} className="animate-pulse text-[#f0c75e]" />
+              {t.scrollHint}
+            </p>
+            <span aria-hidden className="animate-scroll-cue block h-8 w-px bg-gradient-to-b from-[#f0c75e] to-transparent" />
+          </div>
         </div>
 
         {/* خط تحميل رفيع أسفل المقدمة */}
         <div aria-hidden className="absolute inset-x-10 bottom-24 h-[3px] overflow-hidden rounded-full bg-white/18 sm:bottom-8">
           <div
             ref={barRef}
-            className="h-full w-full origin-left bg-gradient-to-r from-[#d97706] via-[#f0c75e] to-[#c21440] transition-opacity duration-500 [transform:scaleX(0)]"
+            className="h-full w-full origin-left bg-gradient-to-r from-[#9a6206] via-[#f0c75e] to-[#d97706] shadow-[0_0_12px_rgba(240,199,94,0.7)] transition-opacity duration-500 [transform:scaleX(0)]"
           />
         </div>
       </div>
@@ -1360,13 +1387,13 @@ function FeaturedSection({
   }, [sauce]);
 
   return (
-    <section ref={ref} className="relative -mx-4 overflow-hidden px-4 py-16 sm:py-24">
+    <section ref={ref} className="relative -mx-4 overflow-hidden sm:-mx-6 px-4 py-16 sm:py-24">
       <img
         src={FEATURED_BG[bgIndex % FEATURED_BG.length]}
         alt=""
         className="absolute inset-0 h-full w-full object-cover"
       />
-      <div aria-hidden className="absolute inset-0 bg-[var(--bg)]/88" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[var(--bg)]/90 via-[var(--bg)]/84 to-[var(--bg)]/92" />
       <Reveal className="relative">
         <div
           className={`grid items-center gap-10 md:grid-cols-2 md:gap-16 ${
@@ -1395,17 +1422,16 @@ function FeaturedSection({
             </div>
           </div>
           <div className="text-center md:text-start" dir={lang === "ar" ? "rtl" : "ltr"}>
-            <p className="font-semibold text-[var(--accent)]">
-              {categoryName(item.category, lang)}
-            </p>
-            <h3 className="font-display mt-2 text-5xl font-bold leading-tight">
+            <p className="kicker">{categoryName(item.category, lang)}</p>
+            <h3 className="font-display mt-3 text-5xl font-bold leading-[1.15] sm:text-6xl">
               {itemName(item, lang)}
             </h3>
-            <p className="mx-auto mt-4 max-w-md leading-8 text-[var(--dim)] md:mx-0">
+            <div aria-hidden className="ornament mt-5 md:justify-start"><span /></div>
+            <p className="mx-auto mt-4 max-w-md text-[1.05rem] leading-8 text-[var(--dim)] md:mx-0">
               {itemDesc(item, lang)}
             </p>
             <div className="mt-7 flex items-center justify-center gap-4 md:justify-start">
-              <span className="text-2xl font-bold text-[var(--accent)]">
+              <span className="font-price gold-text text-4xl font-bold">
                 {item.priceHalalas !== null ? price(item.priceHalalas, lang) : t.askUs}
               </span>
               <AddButton item={item} qty={qty} onAdd={onAdd} lang={lang} />
@@ -1470,29 +1496,30 @@ function HomeView({
       <HeroScene lang={lang} />
 
       {/* مقدمة هادئة بعد مشهد السكب */}
-      <section className="relative -mx-4 overflow-hidden py-16 text-center sm:py-24">
+      <section className="relative -mx-4 overflow-hidden sm:-mx-6 py-16 text-center sm:py-24">
         <img src={bgCounter} alt="" className="absolute inset-0 h-full w-full object-cover" />
         <div aria-hidden className="absolute inset-0 bg-[var(--bg)]/86 backdrop-blur-[1px]" />
         <Reveal className="relative mx-auto max-w-2xl px-5">
           <img
             src={logoImg}
             alt={t.logoAlt}
-            className="animate-float mx-auto h-16 w-16 rounded-2xl object-cover shadow ring-1 ring-[var(--border)]"
+            className="animate-float mx-auto h-[4.5rem] w-[4.5rem] rounded-[1.4rem] object-cover shadow-[0_20px_44px_rgba(24,14,4,0.28)] ring-2 ring-[var(--accent)]/45"
           />
-          <h1 dir="ltr" className="font-brand mt-5 text-6xl sm:text-7xl">Welo</h1>
-          <p className="mt-4 leading-8 text-[var(--dim)]">{t.heroText}</p>
+          <h1 dir="ltr" className="font-brand gold-text mt-6 text-7xl leading-none sm:text-8xl">Welo</h1>
+          <div aria-hidden className="ornament mt-6"><span /></div>
+          <p className="mx-auto mt-5 max-w-xl text-[1.05rem] leading-8 text-[var(--dim)]">{t.heroText}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={onOrder}
-              className="btn-sheen rounded-full bg-[var(--accent)] px-8 py-4 text-lg font-bold text-[var(--on-accent)] shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl active:scale-95"
+              className="btn-sheen btn-gold rounded-full px-9 py-4 text-lg font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
             >
               {t.orderNow}
             </button>
             <button
               type="button"
               onClick={onOrder}
-              className="rounded-full border-2 border-[var(--accent)] px-8 py-4 text-lg font-bold text-[var(--accent)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[var(--surface-2)] active:scale-95"
+              className="glass rounded-full px-9 py-4 text-lg font-bold text-[var(--accent)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent)]/70 active:scale-95"
             >
               {t.dineInCta}
             </button>
@@ -1518,7 +1545,7 @@ function HomeView({
             ].map((chip) => (
               <span
                 key={chip.text}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2"
+                className="glass flex items-center gap-1.5 rounded-full px-4 py-2 shadow-sm"
               >
                 <span className="text-[var(--accent)]">{chip.icon}</span>
                 {chip.text}
@@ -1532,17 +1559,17 @@ function HomeView({
       <div
         aria-hidden
         dir="ltr"
-        className="group -mx-4 overflow-hidden border-y border-[var(--border)] bg-[var(--surface-2)]/70 py-3"
+        className="group -mx-4 overflow-hidden border-y border-[#f0c75e]/25 bg-[#171008] py-3.5 shadow-[inset_0_1px_0_rgba(240,199,94,0.15)] sm:-mx-6"
       >
         <div className="animate-marquee flex w-max items-center gap-8 pe-8 group-hover:[animation-play-state:paused]">
           {[...t.marquee, ...t.marquee].map((line, i) => (
             <span
               key={i}
               dir={lang === "ar" ? "rtl" : "ltr"}
-              className="flex items-center gap-8 whitespace-nowrap font-semibold text-[var(--dim)]"
+              className="font-display flex items-center gap-8 whitespace-nowrap text-[1.05rem] font-bold text-[#e9d9b8]"
             >
               {line}
-              <span className="h-2 w-2 rounded-full bg-[#c21440]" />
+              <span aria-hidden className="h-[7px] w-[7px] rotate-45 bg-gradient-to-br from-[#f6d47c] to-[#d97706] shadow-[0_0_8px_rgba(240,199,94,0.6)]" />
             </span>
           ))}
         </div>
@@ -1551,8 +1578,8 @@ function HomeView({
       {/* منتج مميز واحد في كل قسم */}
       <section className="border-t border-[var(--border)] pt-14">
         <Reveal>
-          <p className="text-center font-semibold text-[var(--accent)]">{t.featuredKicker}</p>
-          <h2 className="font-display mt-2 text-center text-4xl font-bold sm:text-5xl">
+          <p className="text-center"><span className="kicker">{t.featuredKicker}</span></p>
+          <h2 className="font-display mt-3 text-center text-4xl font-bold leading-tight sm:text-[3.4rem]">
             {t.featuredTitle}
           </h2>
         </Reveal>
@@ -1574,11 +1601,12 @@ function HomeView({
         )}
       </section>
 
-      <section className="relative -mx-4 overflow-hidden border-t border-[var(--border)] px-4 py-20 text-center">
+      <section className="relative -mx-4 overflow-hidden sm:-mx-6 border-t border-[var(--border)] px-4 py-20 text-center">
         <img src={bgShelves} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden className="absolute inset-0 bg-[#14100d]/76" />
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#14100d]/82 via-[#14100d]/70 to-[#14100d]/88" />
         <Reveal className="relative text-[#f7f1e3]">
-          <h2 className="font-display text-4xl font-bold">{t.drinksTitle}</h2>
+          <div aria-hidden className="ornament mb-5"><span /></div>
+          <h2 className="font-display text-4xl font-bold sm:text-5xl">{t.drinksTitle}</h2>
           <p className="mx-auto mt-3 max-w-xl leading-7 text-[#f3e9d2]">{t.drinksText}</p>
           <button
             type="button"
@@ -1627,14 +1655,20 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
     );
   }
   return (
-    <div className="mx-auto mt-6 max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
-      <div className="flex items-center justify-between" dir={lang === "ar" ? "rtl" : "ltr"}>
+    <div className="premium-card mx-auto mt-6 max-w-md rounded-[1.8rem] p-6">
+      <div className="relative flex items-start justify-between" dir={lang === "ar" ? "rtl" : "ltr"}>
+        <div aria-hidden className="absolute left-[12%] right-[12%] top-[18px] h-[3px] rounded-full bg-[var(--surface-2)]">
+          <div
+            className="absolute top-0 h-full rounded-full bg-gradient-to-l from-[#f0c75e] to-[#d97706] shadow-[0_0_10px_rgba(240,199,94,0.55)] transition-all duration-700"
+            style={{ width: `${(stepIndex / 3) * 100}%`, insetInlineStart: 0 }}
+          />
+        </div>
         {steps.map((label, i) => (
           <div key={label} className="flex flex-1 flex-col items-center gap-2 text-center">
             <span
-              className={`flex h-9 w-9 items-center justify-center rounded-full font-bold transition-all duration-500 ${
+              className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full font-bold ring-4 ring-[var(--surface)] transition-all duration-500 ${
                 i <= stepIndex
-                  ? "bg-[var(--accent)] text-[var(--on-accent)] shadow"
+                  ? "btn-gold"
                   : "bg-[var(--surface-2)] text-[var(--dim)]"
               } ${i === stepIndex && stepIndex < 3 ? "animate-pulse" : ""}`}
             >
@@ -1704,6 +1738,8 @@ function MenuView({
     date: string; time: string; guests: number | null; reservationCode: string;
   } | null>(null);
   const [activeCategory, setActiveCategory] = useState("");
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [tabInd, setTabInd] = useState({ left: 0, width: 0, ready: false });
   const [sheetItem, setSheetItem] = useState<MenuItem | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   // شريط السلة يختفي إذا قسم إتمام الطلب ظاهر بالشاشة حتى لا يحجب المحتوى
@@ -1753,6 +1789,17 @@ function MenuView({
     }
     return () => io.disconnect();
   }, [categories]);
+
+  // مؤشر ذهبي ينزلق تحت تصنيف المنيو النشط
+  useEffect(() => {
+    const update = () => {
+      const el = tabRefs.current[activeCategory || categories[0] || ""];
+      if (el) setTabInd({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [activeCategory, categories, lang]);
 
   const jumpToItem = (match: (item: MenuItem) => boolean) => {
     const item = available.find(match);
@@ -1840,8 +1887,11 @@ function MenuView({
   if (done) {
     return (
       <section className="mx-auto max-w-lg py-14 text-center">
-        <CheckCircle2 size={48} className="mx-auto text-[var(--accent)]" />
-        <h2 className="font-display mt-4 text-4xl font-bold">{t.orderDoneTitle}</h2>
+        <span className="animate-pop mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--surface-2)]/70 shadow-[0_18px_40px_rgba(217,119,6,0.25)]">
+          <CheckCircle2 size={44} className="text-[var(--accent)]" />
+        </span>
+        <div aria-hidden className="ornament mt-7"><span /></div>
+        <h2 className="font-display mt-4 text-4xl font-bold sm:text-5xl">{t.orderDoneTitle}</h2>
         <p className="mt-3 leading-7 text-[var(--dim)]">
           {t.orderDone(done.code, price(done.totalHalalas, lang))}
         </p>
@@ -1858,14 +1908,14 @@ function MenuView({
             href={WHATSAPP}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--on-accent)]"
+            className="btn-sheen btn-gold flex min-h-11 items-center gap-2 rounded-full px-7 py-3 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
           >
             <MessageCircle size={18} /> {t.confirmWhatsappOrder}
           </a>
           <button
             type="button"
             onClick={() => setDone(null)}
-            className="rounded-full border border-[var(--border)] px-6 py-3 font-semibold"
+            className="glass rounded-full px-7 py-3 font-bold transition-all duration-300 hover:border-[var(--accent)]/70 active:scale-95"
           >
             {t.newOrder}
           </button>
@@ -1876,12 +1926,14 @@ function MenuView({
 
   return (
     <section className="py-8">
-      <div className="relative -mx-4 overflow-hidden px-4 py-12 text-[#f7f1e3] sm:rounded-b-[2rem]">
+      <div className="relative -mx-4 overflow-hidden px-4 py-14 text-[#f7f1e3] shadow-[0_30px_60px_rgba(24,14,4,0.25)] sm:-mx-6 sm:rounded-b-[2.4rem] sm:px-10 sm:py-16">
         <img src={bgShelves} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#14100d]/72 via-[#14100d]/58 to-[#14100d]/84" />
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#14100d]/74 via-[#14100d]/56 to-[#14100d]/88" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-l from-transparent via-[#f0c75e]/70 to-transparent" />
         <div className="relative">
-          <h2 className="font-display text-4xl font-bold sm:text-5xl">{t.menuTitle}</h2>
-          <p className="mt-2 max-w-xl leading-7 text-[#f3e9d2]">{t.menuSub}</p>
+          <p className="kicker kicker-on-dark">{t.featuredKicker}</p>
+          <h2 className="font-display mt-2 text-5xl font-bold leading-tight sm:text-6xl">{t.menuTitle}</h2>
+          <p className="mt-3 max-w-xl text-[1.05rem] leading-8 text-[#f3e9d2]">{t.menuSub}</p>
         </div>
       </div>
       <div className="mt-4">
@@ -1889,7 +1941,7 @@ function MenuView({
       </div>
 
       {categories.length > 0 ? (
-        <nav aria-label={t.menuTitle} className="sticky top-[65px] z-30 -mx-4 mt-6 border-b border-[var(--border)]/60 bg-[var(--bg)]/92 px-4 py-2.5 backdrop-blur">
+        <nav aria-label={t.menuTitle} className="sticky top-[69px] z-30 -mx-4 mt-6 border-b border-[var(--accent)]/20 bg-[var(--bg)]/86 px-4 py-3 shadow-[0_14px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-[var(--dim)]">{t.moodQ}</span>
             {moods.map((mood) => (
@@ -1897,16 +1949,22 @@ function MenuView({
                 key={mood.label}
                 type="button"
                 onClick={() => jumpToItem(mood.match)}
-                className="rounded-full border border-[#c21440]/35 bg-[#c21440]/8 px-3.5 py-1.5 text-sm font-semibold text-[#c21440] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#c21440] hover:text-white active:scale-95 dark:text-[#ff8fab]"
+                className="rounded-full border border-[#c21440]/40 bg-[#c21440]/8 px-4 py-2 text-sm font-bold text-[#b01238] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#c21440] hover:text-white hover:shadow-[0_10px_22px_rgba(194,20,64,0.35)] active:scale-95 dark:text-[#ff8fab]"
               >
                 {mood.label}
               </button>
             ))}
           </div>
-          <div className="mt-2.5 flex gap-2">
+          <div className="relative mt-3 flex gap-2">
+            <span
+              aria-hidden
+              className="btn-gold pointer-events-none absolute inset-y-0 rounded-full transition-all duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"
+              style={{ left: tabInd.left, width: tabInd.width, opacity: tabInd.ready ? 1 : 0 }}
+            />
             {categories.map((category) => (
               <button
                 key={category}
+                ref={(el) => { tabRefs.current[category] = el; }}
                 type="button"
                 aria-current={activeCategory === category ? "true" : undefined}
                 onClick={() =>
@@ -1914,10 +1972,10 @@ function MenuView({
                     .getElementById(`menu-${category}`)
                     ?.scrollIntoView({ behavior: "smooth", block: "start" })
                 }
-                className={`rounded-full px-4 py-2 text-sm font-semibold transition-all duration-300 active:scale-95 ${
-                  activeCategory === category
-                    ? "bg-[var(--accent)] text-[var(--on-accent)] shadow"
-                    : "border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                className={`relative z-10 rounded-full px-5 py-2.5 text-sm font-bold transition-colors duration-300 active:scale-95 ${
+                  (activeCategory || categories[0]) === category
+                    ? "text-[#241a05]"
+                    : "border border-[var(--border)] bg-[var(--surface)]/80 hover:border-[var(--accent)]/70"
                 }`}
               >
                 {categoryName(category, lang)}
@@ -1934,7 +1992,13 @@ function MenuView({
       ) : (
         categories.map((category) => (
           <div key={category} id={`menu-${category}`} className="mt-8 scroll-mt-44">
-            <h3 className="font-display text-3xl font-bold text-[var(--accent)]">{categoryName(category, lang)}</h3>
+            <div className="flex items-center gap-4">
+              <h3 className="font-display text-4xl font-bold">{categoryName(category, lang)}</h3>
+              <span aria-hidden className="h-px flex-1 bg-gradient-to-l from-transparent via-[var(--accent)]/45 to-transparent" />
+              <span className="font-price rounded-full border border-[var(--accent)]/30 bg-[var(--surface-2)]/70 px-3 py-1 text-sm font-bold text-[var(--accent)]">
+                {menu.filter((item) => item.category === category).length}
+              </span>
+            </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {menu
                 .filter((item) => item.category === category)
@@ -1945,13 +2009,13 @@ function MenuView({
                     <Reveal key={item.id} delay={(itemIndex % 3) * 80} className="h-full">
                     <article
                       id={`item-${item.id}`}
-                      className={`group h-full scroll-mt-48 overflow-hidden rounded-[2rem] border bg-[var(--surface)] transition-all duration-500 ${item.available ? "hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(60,35,10,0.14)]" : "opacity-75"} ${
+                      className={`premium-card group h-full scroll-mt-48 overflow-hidden rounded-[2rem] transition-all duration-500 ${item.available ? "hover:-translate-y-1.5 hover:shadow-[0_30px_60px_rgba(60,35,10,0.24)]" : "opacity-75"} ${
                         highlightId === item.id
-                          ? "border-[#c21440] shadow-[0_0_0_3px_rgba(194,20,64,0.35)]"
-                          : "border-[var(--border)] hover:border-[var(--accent)]/60"
+                          ? "shadow-[0_0_0_3px_rgba(194,20,64,0.45)]"
+                          : ""
                       }`}
                     >
-                      <div className="relative bg-gradient-to-b from-[var(--surface-2)] to-[var(--surface)] px-4 pt-4">
+                      <div className="relative bg-[radial-gradient(120%_110%_at_50%_0%,var(--surface-2)_0%,var(--surface)_72%)] px-4 pt-5">
                         <div className={`transition-transform duration-500 ${item.available ? "group-hover:scale-[1.04]" : "opacity-50 saturate-50"}`}>
                           <ProductVisual item={item} lang={lang} />
                         </div>
@@ -1964,14 +2028,14 @@ function MenuView({
                           type="button"
                           aria-label={`${itemName(item, lang)} — ${categoryName(item.category, lang)}`}
                           onClick={() => setSheetItem(item)}
-                          className="absolute end-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/90 text-lg font-bold text-[var(--accent)] shadow transition-all duration-300 hover:scale-110 active:scale-90"
+                          className="glass absolute end-3 top-3 flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold text-[var(--accent)] shadow transition-all duration-300 hover:scale-110 hover:border-[var(--accent)]/70 active:scale-90"
                         >
                           +
                         </button>
                       </div>
-                      <div className="flex items-start justify-between gap-3 p-4 pt-1">
+                      <div className="flex items-start justify-between gap-3 p-5 pt-2">
                         <div>
-                          <p className="text-lg font-bold">{itemName(item, lang)}</p>
+                          <p className="font-display text-[1.35rem] font-bold leading-snug">{itemName(item, lang)}</p>
                           {item.description ? (
                             <p
                               dir="auto"
@@ -1981,7 +2045,7 @@ function MenuView({
                             </p>
                           ) : null}
                           <p className="mt-1.5">
-                            <span className="inline-block rounded-full bg-[var(--surface-2)] px-3.5 py-1 font-bold text-[var(--accent)]">
+                            <span className="font-price gold-text inline-block text-[1.45rem] font-bold leading-none">
                               {orderable ? price(item.priceHalalas ?? 0, lang) : t.askUs}
                             </span>
                           </p>
@@ -1992,7 +2056,7 @@ function MenuView({
                               type="button"
                               aria-label={`${t.add} ${itemName(item, lang)} (${categoryName(item.category, lang)})`}
                               onClick={(e) => { flyToCart(e.currentTarget); setCart({ ...cart, [item.id]: 1 }); }}
-                              className="btn-sheen mt-1 flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-4 py-2.5 font-semibold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
+                              className="btn-sheen btn-gold mt-1 flex shrink-0 items-center gap-1 rounded-full px-5 py-2.5 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
                             >
                               <Plus size={18} /> {t.add}
                             </button>
@@ -2004,14 +2068,14 @@ function MenuView({
                                 onClick={() =>
                                   setCart({ ...cart, [item.id]: Math.max(0, qty - 1) })
                                 }
-                                className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] transition active:scale-90"
+                                className="glass flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                               >
                                 <Minus size={18} />
                               </button>
                               <span
                                 key={qty}
                                 aria-label={`${itemName(item, lang)} × ${qty}`}
-                                className="animate-pop min-w-6 text-center font-bold"
+                                className="font-price animate-pop min-w-6 text-center text-lg font-bold"
                               >
                                 {qty}
                               </span>
@@ -2022,7 +2086,7 @@ function MenuView({
                                   flyToCart(e.currentTarget);
                                   setCart({ ...cart, [item.id]: Math.min(20, qty + 1) });
                                 }}
-                                className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition active:scale-90"
+                                className="btn-gold flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                               >
                                 <Plus size={18} />
                               </button>
@@ -2046,15 +2110,16 @@ function MenuView({
       <form
         id="checkout"
         onSubmit={submit}
-        className="mt-10 scroll-mt-24 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5"
+        className="premium-card mt-12 scroll-mt-28 rounded-[2rem] p-5 sm:p-8"
       >
-        <h3 className="font-display text-2xl font-bold">{t.checkout}</h3>
-        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] px-4 py-3 font-bold text-[var(--accent)]">
+        <p className="kicker">{t.payOnPickup}</p>
+        <h3 className="font-display mt-1.5 text-3xl font-bold sm:text-4xl">{t.checkout}</h3>
+        <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface-2)]/70 px-4 py-3.5 font-bold text-[var(--accent)]">
           <ShoppingBag size={19} /> {t.payOnPickup}
           <span className="text-sm font-medium text-[var(--dim)]">{t.payNote}</span>
         </p>
         {cartLines.length > 0 ? (
-          <ul className="mt-3 space-y-1 text-sm">
+          <ul className="mt-4 space-y-2.5">
             {cartLines.map((line) => (
               <li key={line.item.id} className={`flex items-center justify-between gap-2 ${line.item.available ? "" : "font-bold text-red-700 dark:text-red-400"}`}>
                 <span>
@@ -2068,12 +2133,13 @@ function MenuView({
                     </>
                   ) : null}
                 </span>
-                <span>{line.item.available ? price((line.item.priceHalalas ?? 0) * line.quantity, lang) : "—"}</span>
+                <span aria-hidden className="mb-1 min-w-6 flex-1 border-b border-dotted border-[var(--dim)]/50" />
+                <span className="font-price font-bold">{line.item.available ? price((line.item.priceHalalas ?? 0) * line.quantity, lang) : "—"}</span>
               </li>
             ))}
-            <li className="flex justify-between border-t border-[var(--border)] pt-2 font-bold">
+            <li className="flex items-center justify-between gap-3 border-t border-[var(--accent)]/30 pt-3.5 text-lg font-bold">
               <span>{t.totalPay}</span>
-              <span>{price(total, lang)}</span>
+              <span className="font-price gold-text text-3xl font-bold">{price(total, lang)}</span>
             </li>
           </ul>
         ) : (
@@ -2107,7 +2173,7 @@ function MenuView({
 
         <fieldset className="mt-4">
           <legend className={labelCls}>{t.fulfillment}</legend>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/60 p-1.5">
             {(
               [
                 { key: "pickup", label: t.pickup },
@@ -2119,10 +2185,10 @@ function MenuView({
                 type="button"
                 aria-pressed={fulfillment === option.key}
                 onClick={() => setFulfillment(option.key)}
-                className={`flex-1 rounded-full px-4 py-2.5 font-medium transition-all duration-300 active:scale-95 ${
+                className={`flex-1 rounded-full px-4 py-3 text-base font-bold transition-all duration-300 active:scale-95 ${
                   fulfillment === option.key
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "border border-[var(--border)] text-[var(--dim)]"
+                    ? "btn-gold"
+                    : "text-[var(--dim)] hover:text-[var(--text)]"
                 }`}
               >
                 {option.label}
@@ -2132,8 +2198,8 @@ function MenuView({
         </fieldset>
 
         {fulfillment === "dine_in" ? (
-          <div id="dine-in-spots" className="mt-5 rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
-            <h4 className="font-display text-xl font-bold">{t.dineInTitle}</h4>
+          <div id="dine-in-spots" className="mt-5 rounded-[1.8rem] border border-[var(--accent)]/25 bg-[var(--surface-2)]/45 p-4 sm:p-6">
+            <h4 className="font-display text-2xl font-bold">{t.dineInTitle}</h4>
             <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.dineInSub}</p>
             <div className="mt-4 flex gap-2" role="group" aria-label={t.date}>
               {[
@@ -2151,10 +2217,10 @@ function MenuView({
                       if (next.date === chip.date) setDineTime(next.time);
                     }
                   }}
-                  className={`rounded-full px-5 py-2 font-bold transition-all duration-300 active:scale-95 ${
+                  className={`rounded-full px-6 py-2.5 font-bold transition-all duration-300 active:scale-95 ${
                     dineDate === chip.date
-                      ? "bg-[var(--accent)] text-[var(--on-accent)] shadow"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                      ? "btn-gold"
+                      : "glass text-[var(--dim)] hover:border-[var(--accent)]/60"
                   }`}
                 >
                   {chip.label}
@@ -2183,7 +2249,7 @@ function MenuView({
                     type="button"
                     aria-label="−"
                     onClick={() => setDineGuests(Math.max(1, dineGuests - 1))}
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]"
+                    className="glass flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                   >
                     <Minus size={18} />
                   </button>
@@ -2194,7 +2260,7 @@ function MenuView({
                     type="button"
                     aria-label="+"
                     onClick={() => setDineGuests(Math.min(20, dineGuests + 1))}
-                    className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
+                    className="btn-gold flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                   >
                     <Plus size={18} />
                   </button>
@@ -2234,7 +2300,7 @@ function MenuView({
                   </span>
                   <span>{lang === "ar" ? "الجلسات الخارجية مفتوحة للجميع دون حجز" : "Outdoor seating is open to everyone, no booking"}</span>
                   {selectedSpot ? (
-                    <span key={selectedSpot.id} className="animate-pop ms-auto rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-bold text-[var(--on-accent)] shadow">
+                    <span key={selectedSpot.id} className="btn-gold animate-pop ms-auto rounded-full px-4 py-2 font-bold">
                       {selectedSpot.label} · {lang === "ar" ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
                     </span>
                   ) : null}
@@ -2254,9 +2320,9 @@ function MenuView({
                           setSelectedSpot(spot);
                           setError("");
                         }}
-                        className={`rounded-full border-2 px-3.5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 ${
+                        className={`rounded-full border-2 px-4 py-2.5 text-sm font-bold transition-all duration-300 active:scale-95 ${
                           selected
-                            ? "animate-pop border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] shadow"
+                            ? "btn-gold animate-pop border-transparent"
                             : spot.booked
                               ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] text-[var(--dim)] line-through opacity-60"
                               : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
@@ -2286,7 +2352,7 @@ function MenuView({
         </div>
 
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+          <p role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
             {error}
           </p>
         ) : null}
@@ -2294,7 +2360,7 @@ function MenuView({
         <button
           type="submit"
           disabled={order.isPending}
-          className="btn-sheen mt-5 w-full rounded-full bg-[var(--accent)] px-6 py-3.5 font-bold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] disabled:opacity-60"
+          className="btn-sheen btn-gold mt-6 w-full rounded-full px-6 py-4 text-lg font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-60"
         >
           {order.isPending
             ? t.sending
@@ -2319,12 +2385,12 @@ function MenuView({
             onClick={() =>
               document.getElementById("checkout")?.scrollIntoView({ behavior: "smooth" })
             }
-            className="flex w-full items-center justify-between rounded-full border border-white/10 bg-[var(--deep)]/95 px-4 py-2.5 text-sm font-bold text-[#f7f1e3] shadow-lg backdrop-blur active:scale-[0.98]"
+            className="flex w-full items-center justify-between rounded-full border border-[#f0c75e]/40 bg-[#171008]/94 px-5 py-3 text-sm font-bold text-[#f7f1e3] shadow-[0_20px_44px_rgba(0,0,0,0.45),0_0_24px_rgba(217,119,6,0.22)] backdrop-blur-xl active:scale-[0.98]"
           >
             <span className="flex items-center gap-1.5">
               <ShoppingBag size={16} /> {t.cartBar(count)}
             </span>
-            <span>{price(total, lang)} — {t.checkoutBtn}</span>
+            <span><span className="font-price text-base text-[#f0c75e]">{price(total, lang)}</span> — {t.checkoutBtn}</span>
           </button>
         </div>
       ) : null}
@@ -2382,7 +2448,7 @@ function ProductSheet({
       />
       <div
         ref={panelRef}
-        className="animate-sheet-up relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[2.2rem] bg-[var(--surface)] px-6 pb-safe pt-3 shadow-2xl"
+        className="animate-sheet-up relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[2.4rem] border-t border-[var(--accent)]/35 bg-gradient-to-b from-[var(--surface)] to-[var(--surface-2)]/60 px-6 pb-safe pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.4)]"
       >
         <div
           aria-label={t.dragSheet}
@@ -2413,13 +2479,13 @@ function ProductSheet({
             }
           }}
         >
-          <span aria-hidden className="h-1.5 w-12 rounded-full bg-[var(--border)]" />
+          <span aria-hidden className="h-1.5 w-14 rounded-full bg-[var(--accent)]/45" />
         </div>
         <button
           type="button"
           aria-label={t.close}
           onClick={onClose}
-          className="absolute end-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] shadow transition-all duration-300 hover:rotate-90 hover:border-[var(--accent)] active:scale-90"
+          className="glass absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full shadow transition-all duration-300 hover:rotate-90 hover:border-[var(--accent)]/70 active:scale-90"
         >
           <X size={19} />
         </button>
@@ -2428,10 +2494,8 @@ function ProductSheet({
             <ProductVisual item={item} large lang={lang} />
           </div>
         </div>
-        <p className="text-center font-semibold text-[var(--accent)]">
-          {categoryName(item.category, lang)}
-        </p>
-        <h3 className="font-display mt-1 text-center text-4xl font-bold">
+        <p className="text-center"><span className="kicker">{categoryName(item.category, lang)}</span></p>
+        <h3 className="font-display mt-2 text-center text-[2.6rem] font-bold leading-tight">
           {itemName(item, lang)}
         </h3>
         <p dir="auto" className="mx-auto mt-2 max-w-sm text-center leading-7 text-[var(--dim)]">
@@ -2444,7 +2508,7 @@ function ProductSheet({
           </p>
         ) : null}
         <div className="mt-6 flex items-center justify-between gap-4 pb-6">
-          <span className="text-2xl font-bold text-[var(--accent)]">
+          <span className="font-price gold-text text-4xl font-bold">
             {item.priceHalalas !== null ? price(item.priceHalalas, lang) : t.askUs}
           </span>
           {item.available && item.priceHalalas !== null ? (
@@ -2453,7 +2517,7 @@ function ProductSheet({
                 type="button"
                 aria-label={`${t.add} ${itemName(item, lang)}`}
                 onClick={(e) => { flyToCart(e.currentTarget); onSetQty(1); }}
-                className="btn-sheen flex items-center gap-1 rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
+                className="btn-sheen btn-gold flex items-center gap-1 rounded-full px-7 py-3 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-90"
               >
                 <Plus size={18} /> {t.add}
               </button>
@@ -2463,7 +2527,7 @@ function ProductSheet({
                   type="button"
                   aria-label={`− ${itemName(item, lang)}`}
                   onClick={() => onSetQty(Math.max(0, qty - 1))}
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] transition active:scale-90"
+                  className="glass flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                 >
                   <Minus size={18} />
                 </button>
@@ -2474,7 +2538,7 @@ function ProductSheet({
                   type="button"
                   aria-label={`+ ${itemName(item, lang)}`}
                   onClick={(e) => { flyToCart(e.currentTarget); onSetQty(Math.min(20, qty + 1)); }}
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition active:scale-90"
+                  className="btn-gold flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                 >
                   <Plus size={18} />
                 </button>
@@ -2492,22 +2556,23 @@ function ContactView({ lang }: { lang: Lang }) {
   const t = STR[lang];
   return (
     <div className="py-10">
-      <section className="relative overflow-hidden rounded-[2rem] text-[#f7f1e3]">
+      <section className="relative overflow-hidden rounded-[2.4rem] text-[#f7f1e3] shadow-[0_30px_60px_rgba(24,14,4,0.28)] ring-1 ring-[#f0c75e]/25">
         <img
           src={visitImg}
           alt=""
           className="absolute inset-0 h-full w-full object-cover object-[50%_35%]"
         />
         <div aria-hidden className="absolute inset-0 bg-[#14100d]/72" />
-        <div className="relative p-6 sm:p-10">
-          <h2 className="font-display text-4xl font-bold">{t.visitTitle}</h2>
+        <div className="relative p-6 sm:p-12">
+          <p className="kicker kicker-on-dark">{t.qurtuba}</p>
+          <h2 className="font-display mt-2 text-4xl font-bold sm:text-5xl">{t.visitTitle}</h2>
           <p className="mt-3 max-w-xl leading-8 text-[#f3e9d2]">{t.visitText}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <a
               href={MAPS}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-2 rounded-full bg-[#f0c75e] px-6 py-3.5 font-bold text-[#241a05] shadow transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl active:scale-95"
+              className="btn-sheen btn-gold flex min-h-11 items-center gap-2 rounded-full px-7 py-3.5 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
             >
               <MapPin size={18} /> {t.maps}
             </a>
@@ -2515,13 +2580,13 @@ function ContactView({ lang }: { lang: Lang }) {
               href={WHATSAPP}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-2 rounded-full border border-[#f0c75e]/70 bg-[#14100d]/50 px-6 py-3.5 font-bold backdrop-blur"
+              className="flex min-h-11 items-center gap-2 rounded-full border border-[#f0c75e]/60 bg-[#14100d]/55 px-7 py-3.5 font-bold backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-[#f0c75e] active:scale-95"
             >
               <MessageCircle size={18} /> {t.whatsapp}
             </a>
             <a
               href={PHONE_TEL}
-              className="flex items-center gap-2 rounded-full border border-[#f0c75e]/70 bg-[#14100d]/50 px-6 py-3.5 font-bold backdrop-blur"
+              className="flex min-h-11 items-center gap-2 rounded-full border border-[#f0c75e]/60 bg-[#14100d]/55 px-7 py-3.5 font-bold backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-[#f0c75e] active:scale-95"
             >
               <Phone size={18} /> <span dir="ltr">{PHONE_DISPLAY}</span>
             </a>
@@ -2529,11 +2594,12 @@ function ContactView({ lang }: { lang: Lang }) {
         </div>
       </section>
 
-      <section className="relative -mx-4 mt-10 overflow-hidden px-4 py-16 text-center text-[#f7f1e3]">
+      <section className="relative -mx-4 mt-10 overflow-hidden sm:-mx-6 px-4 py-16 text-center text-[#f7f1e3]">
         <img src={bgNight} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden className="absolute inset-0 bg-[#14100d]/78" />
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#14100d]/84 via-[#14100d]/72 to-[#14100d]/90" />
         <Reveal className="relative">
-          <h2 className="font-display text-4xl font-bold">{t.filmTitle}</h2>
+          <div aria-hidden className="ornament mb-5"><span /></div>
+          <h2 className="font-display text-4xl font-bold sm:text-5xl">{t.filmTitle}</h2>
           <p className="mx-auto mb-10 mt-3 max-w-md leading-7 text-[#f3e9d2]">
             {t.filmSub}
           </p>
