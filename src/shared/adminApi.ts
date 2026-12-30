@@ -1043,8 +1043,15 @@ export const api = {
     return { ok: true };
   },
 
-  /** زرع المنيو الرسمي (٢١) وأماكن الحجز (١٦) — الناقص فقط، بلا كتابة فوق الموجود. */
-  async seedInitialData(): Promise<{ menuAdded: number; spotsAdded: number }> {
+  /**
+   * زرع المنيو الرسمي (٢١) وأماكن الحجز (١٧) — الناقص فقط، بلا كتابة فوق
+   * الموجود، مع مزامنة تصحيح التوزيع (2026-12-30): جلسات الكنب الداكن
+   * الأربع سعتها ٥، والطاولة الجماعية غير الموجودة تُلغى تفعيلها.
+   * لا يمس تعديلات المدير على المنيو أو أسماء الأماكن.
+   */
+  async seedInitialData(): Promise<{
+    menuAdded: number; spotsAdded: number; spotsUpdated: number; spotsDeactivated: number;
+  }> {
     const actor = await currentActor("manager");
     const db = getDb();
     const [menuSnap, spotsSnap] = await Promise.all([
@@ -1052,10 +1059,12 @@ export const api = {
       getDocs(collection(db, "spots")),
     ]);
     const haveMenu = new Set(menuSnap.docs.map((d) => d.id));
-    const haveSpots = new Set(spotsSnap.docs.map((d) => d.id));
+    const existingSpots = new Map(spotsSnap.docs.map((d) => [d.id, d.data()]));
     const batch = writeBatch(db);
     let menuAdded = 0;
     let spotsAdded = 0;
+    let spotsUpdated = 0;
+    let spotsDeactivated = 0;
     for (const item of seedData.menu) {
       if (haveMenu.has(item.id)) continue;
       const { id, ...rest } = item;
@@ -1067,25 +1076,45 @@ export const api = {
       menuAdded++;
     }
     for (const spot of seedData.spots) {
-      if (haveSpots.has(spot.id)) continue;
-      const { id, ...rest } = spot;
-      batch.set(doc(db, "spots", id), {
-        ...rest,
-        createdAt: serverTimestamp(),
+      const existing = existingSpots.get(spot.id);
+      if (!existing) {
+        const { id, ...rest } = spot;
+        batch.set(doc(db, "spots", id), {
+          ...rest,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        spotsAdded++;
+      } else if (
+        (spot.id === "dark-sofa-1" || spot.id === "dark-sofa-2") &&
+        existing.capacity !== 5
+      ) {
+        // تصحيح السعة فقط، دون مس اسم المكان أو تفعيله الذي عدّله المدير
+        batch.update(doc(db, "spots", spot.id), {
+          capacity: 5,
+          updatedAt: serverTimestamp(),
+        });
+        spotsUpdated++;
+      }
+    }
+    const communal = existingSpots.get("communal");
+    if (communal && communal.active !== false) {
+      batch.update(doc(db, "spots", "communal"), {
+        active: false,
         updatedAt: serverTimestamp(),
       });
-      spotsAdded++;
+      spotsDeactivated++;
     }
-    if (menuAdded + spotsAdded > 0) {
+    if (menuAdded + spotsAdded + spotsUpdated + spotsDeactivated > 0) {
       auditInBatch(
         batch, actor, "seed", "",
-        "زرع البيانات الأولية",
-        `منيو +${menuAdded} · أماكن +${spotsAdded}`,
+        "زرع/مزامنة البيانات الأولية",
+        `منيو +${menuAdded} · أماكن +${spotsAdded} · سعة مصححة ${spotsUpdated} · موقوف ${spotsDeactivated}`,
       );
       await batch.commit().catch((err) => {
-        throw adminFriendlyError(err, "تعذّر زرع البيانات الأولية");
+        throw adminFriendlyError(err, "تعذّر زرع/مزامنة البيانات الأولية");
       });
     }
-    return { menuAdded, spotsAdded };
+    return { menuAdded, spotsAdded, spotsUpdated, spotsDeactivated };
   },
 };

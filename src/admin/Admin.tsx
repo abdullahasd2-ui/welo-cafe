@@ -492,7 +492,7 @@ function SeedBanner({ menuCount, spotsCount }: { menuCount: number; spotsCount: 
       <h3 className="text-xl font-bold">البيانات الأولية لم تُزرع بعد</h3>
       <p className="mt-1 leading-7 text-[var(--dim)]">
         المنيو الحالي {menuCount} صنفاً وأماكن الحجز {spotsCount} مكاناً. ازرع منيو Welo الرسمي
-        (٢١ منتجاً) وأماكن الحجز الستة عشر بضغطة واحدة، ولن يُكتب فوق أي بيانات موجودة.
+        (٢١ منتجاً) وأماكن الحجز السبعة عشر بضغطة واحدة، ولن يُكتب فوق أي بيانات موجودة.
       </p>
       <button
         type="button"
@@ -1457,6 +1457,10 @@ const SPOT_KIND_AR: Record<Dashboard["spots"][number]["kind"], string> = {
 
 function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: string; role: Role; now: number }) {
   const [open, setOpen] = useState(false);
+  const sync = useAdminMutation(() => api.seedInitialData());
+  const syncResult = sync.mutation.data as
+    | { menuAdded: number; spotsAdded: number; spotsUpdated: number; spotsDeactivated: number }
+    | undefined;
   const active = data.spots.filter((spot) => spot.active);
   const totalSeats = active.reduce((sum, spot) => sum + spot.capacity, 0);
   const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(now));
@@ -1471,15 +1475,37 @@ function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: str
         <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm font-bold text-[var(--dim)]">
           {active.length} مكان مفعّل · {totalSeats} مقعد · {bookedSpotIds.size} محجوز اليوم
         </span>
+        {role === "manager" ? (
+          <button
+            type="button"
+            disabled={sync.mutation.isPending}
+            onClick={() => sync.mutation.mutate(undefined)}
+            className={`${btnGhost} ms-auto`}
+          >
+            {sync.mutation.isPending ? "نزامن الأماكن…" : "مزامنة أماكن الحجز مع النموذج"}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={`${btnGhost} ms-auto`}
+          className={`${btnGhost} ${role === "manager" ? "" : "ms-auto"}`}
         >
           {open ? "إخفاء الأماكن" : "عرض الأماكن وحالتها اليوم"}
         </button>
       </div>
+      {syncResult ? (
+        <p role="status" className="mt-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+          تمت المزامنة: أماكن جديدة +{syncResult.spotsAdded} · سعة مصححة {syncResult.spotsUpdated} ·
+          أماكن موقوفة {syncResult.spotsDeactivated}
+          {syncResult.spotsAdded + syncResult.spotsUpdated + syncResult.spotsDeactivated === 0
+            ? " — كل شيء مطابق للنموذج أصلاً"
+            : ""}
+        </p>
+      ) : null}
+      {sync.error ? (
+        <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{sync.error}</p>
+      ) : null}
       {open ? (
         <>
           <p className="mt-2 max-w-2xl leading-7 text-[var(--dim)]">

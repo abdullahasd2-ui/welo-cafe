@@ -308,7 +308,7 @@
       "key": "dark-sofa-1",
       "label": "جلسة الكنب الداكن — قرب البار",
       "kind": "sofa",
-      "capacity": 7,
+      "capacity": 5,
       "x": 170,
       "y": 170,
       "w": 300,
@@ -322,7 +322,7 @@
       "key": "dark-sofa-2",
       "label": "جلسة الكنب الداكن — الداخلية",
       "kind": "sofa",
-      "capacity": 7,
+      "capacity": 5,
       "x": 170,
       "y": 355,
       "w": 300,
@@ -332,18 +332,32 @@
       "sortOrder": 10
     },
     {
-      "id": "communal",
-      "key": "communal",
-      "label": "الطاولة الجماعية السوداء",
-      "kind": "table",
-      "capacity": 6,
-      "x": 235,
-      "y": 640,
-      "w": 240,
-      "h": 190,
+      "id": "dark-sofa-3",
+      "key": "dark-sofa-3",
+      "label": "جلسة الكنب الداكن — الوسطى",
+      "kind": "sofa",
+      "capacity": 5,
+      "x": 170,
+      "y": 550,
+      "w": 300,
+      "h": 160,
       "rotation": 0,
       "active": true,
       "sortOrder": 11
+    },
+    {
+      "id": "dark-sofa-4",
+      "key": "dark-sofa-4",
+      "label": "جلسة الكنب الداكن — قرب الكريمي",
+      "kind": "sofa",
+      "capacity": 5,
+      "x": 170,
+      "y": 720,
+      "w": 300,
+      "h": 160,
+      "rotation": 0,
+      "active": true,
+      "sortOrder": 12
     },
     {
       "id": "olive-chairs",
@@ -357,7 +371,7 @@
       "h": 190,
       "rotation": 0,
       "active": true,
-      "sortOrder": 12
+      "sortOrder": 13
     },
     {
       "id": "beige-chairs",
@@ -371,7 +385,7 @@
       "h": 90,
       "rotation": 0,
       "active": true,
-      "sortOrder": 13
+      "sortOrder": 14
     },
     {
       "id": "cream-sofa",
@@ -385,7 +399,7 @@
       "h": 150,
       "rotation": 0,
       "active": true,
-      "sortOrder": 14
+      "sortOrder": 15
     },
     {
       "id": "chaise",
@@ -399,7 +413,7 @@
       "h": 140,
       "rotation": 0,
       "active": true,
-      "sortOrder": 15
+      "sortOrder": 16
     },
     {
       "id": "retail-table",
@@ -413,7 +427,7 @@
       "h": 150,
       "rotation": 0,
       "active": true,
-      "sortOrder": 16
+      "sortOrder": 17
     }
   ]
 }

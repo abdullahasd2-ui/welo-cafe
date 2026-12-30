@@ -8,9 +8,9 @@ import { useEffect, useRef, useState } from "react";
  *   كاشير بشاشة، واجهة عرض حلويات وصينية حمراء.
  * - الواجهة الزجاجية الطويلة والمدخل، وبار النافذة بخمسة كراسٍ معدنية.
  * - البنش الأسود الطويل بست وسائد وخمسة مقاعد دائرية وأربع طاولات معدنية.
- * - جلستا كنب داكن بمخدات كريمية على جدار الستانلس وباب المطبخ، كل جلسة:
- *   كنب ثلاثي + كرسيا بيج + مقعدان دائريان + طاولة معدنية.
- * - الطاولة الجماعية السوداء بستة كراسٍ ومصباح ومزهرية صفراء.
+ * - أربع جلسات كنب داكن بمخدات كريمية (تصحيح صاحب الموقع 2026-12-30:
+ *   لا توجد طاولة جماعية)، كل جلسة خمسة مقاعد: كنب ثلاثي + كرسيا بيج
+ *   + طاولة معدنية. جلستان على جدار الستانلس وجلستان في الوسط.
  * - ثلاث كراسٍ زيتونية منحنية، كنب كريمي طويل وخلفي، شيزلونج رمادي،
  *   ركن رفوف مضيء بطاولة وأربعة كراسٍ بيضاء، أعمدة ونباتات وصبار.
  * الأرضية بلاط داكن بملمسه الحقيقي. الزبون يدوّر ويقرّب ويضغط على
@@ -336,17 +336,18 @@ function buildScene(): Box[] {
     b.push({ x: 10.6 + i * 0.72, y: 0.4, z: 3.01, w: 0.3, d: 0.3, h: 0.32, color: i % 2 ? C.black : C.white, round: true });
   }
 
-  /* ===== جلستا الكنب الداكن على جدار الستانلس ===== */
-  const clusters: [string, number][] = [["dark-sofa-1", 4.4], ["dark-sofa-2", 9.2]];
-  for (const [key, y] of clusters) {
-    sofa(b, 1.15, y, 3.7, 90, C.darkSofa, C.darkSofaTop, key, { pillows: 2, seats: 3 });
+  /* ===== أربع جلسات كنب داكن، كل جلسة ٥ مقاعد: كنب ثلاثي + كرسيا بيج ===== */
+  const clusters: [string, number, number][] = [
+    ["dark-sofa-1", 4.4, 3.7], ["dark-sofa-2", 9.2, 3.7],
+    ["dark-sofa-3", 15.1, 3.3], ["dark-sofa-4", 18.4, 3.3],
+  ];
+  for (const [key, y, sofaLen] of clusters) {
+    sofa(b, 1.15, y, sofaLen, 90, C.darkSofa, C.darkSofaTop, key, { pillows: 2, seats: 3 });
     metalTable(b, 3.0, y, 1.05, 1.85, key);
-    beigeArmchair(b, 4.75, y - 1.25, 270, key);
-    beigeArmchair(b, 4.75, y + 1.25, 270, key);
-    stool(b, 3.0, y - 1.75, key);
-    stool(b, 3.0, y + 1.75, key);
-    lamp(b, 1.5, y + 2.15, 0.62);
-    b.push({ x: 1.5, y: y + 2.15, z: 0, w: 0.55, d: 0.55, h: 0.62, color: C.black });
+    beigeArmchair(b, 4.75, y - 1.05, 270, key);
+    beigeArmchair(b, 4.75, y + 1.05, 270, key);
+    lamp(b, 1.5, y + sofaLen / 2 + 0.3, 0.62);
+    b.push({ x: 1.5, y: y + sofaLen / 2 + 0.3, z: 0, w: 0.55, d: 0.55, h: 0.62, color: C.black });
   }
   // وحدات سوداء مبلطة بمصباح ومزهرية بين الجلسات
   for (const y of [6.8, 12.2]) {
@@ -384,18 +385,6 @@ function buildScene(): Box[] {
   for (const [y, key] of benchStools) stool(b, 14.55, y, key);
   const benchTables: [number, string][] = [[11.75, "bench-1"], [14.05, "bench-2"], [16.35, "bench-2"], [18.65, "bench-3"]];
   for (const [y, key] of benchTables) metalTable(b, 14.55, y, 0.78, 0.78, key);
-
-  /* ===== الطاولة الجماعية: ٦ كراسٍ ===== */
-  b.push({ x: 4.2, y: 16.6, z: 0.74, w: 2.25, d: 4.7, h: 0.09, color: C.blackTop, spotKey: "communal" });
-  b.push({ x: 4.2, y: 14.55, z: 0, w: 2.0, d: 0.2, h: 0.74, color: C.black, spotKey: "communal" });
-  b.push({ x: 4.2, y: 18.65, z: 0, w: 2.0, d: 0.2, h: 0.74, color: C.black, spotKey: "communal" });
-  for (const cy of [15.1, 16.6, 18.1]) {
-    beigeArmchair(b, 2.55, cy, 90, "communal");
-    beigeArmchair(b, 5.85, cy, 270, "communal");
-  }
-  lamp(b, 4.2, 15.3, 0.83);
-  flowerVase(b, 4.2, 16.9, 0.83);
-  b.push({ x: 4.2, y: 18.0, z: 0.83, w: 0.34, d: 0.9, h: 0.09, color: "#17171a" }); // شريط أفياش
 
   /* ===== كراسٍ زيتونية منحنية ×٣ ===== */
   oliveChair(b, 7.7, 14.3, "olive-chairs");
@@ -447,7 +436,7 @@ function buildScene(): Box[] {
   /* ===== نباتات وصبار ===== */
   plant(b, 9.35, 9.8, "cactus");
   plant(b, 7.55, 12.4, "snake");
-  plant(b, 0.85, 13.2, "leafy");
+  plant(b, 0.85, 12.55, "leafy");
   plant(b, 10.9, 24.9, "leafy");
   plant(b, 6.3, 24.2, "leafy");
   plant(b, 11.6, 4.2, "snake");
@@ -481,9 +470,10 @@ const PIN_POS: Record<string, { x: number; y: number; z: number }> = {
   "bench-3": { x: 13.6, y: 18.6, z: 1.15 },
   "dark-sofa-1": { x: 3.1, y: 4.4, z: 1.3 },
   "dark-sofa-2": { x: 3.1, y: 9.2, z: 1.3 },
+  "dark-sofa-3": { x: 3.1, y: 15.1, z: 1.3 },
+  "dark-sofa-4": { x: 3.1, y: 18.4, z: 1.3 },
   "beige-chairs": { x: 4.75, y: 20.9, z: 1.2 },
   "olive-chairs": { x: 8.35, y: 16.2, z: 1.25 },
-  communal: { x: 4.2, y: 16.6, z: 1.35 },
   "cream-sofa": { x: 2.6, y: 24.2, z: 1.3 },
   chaise: { x: 8.7, y: 24.4, z: 1.25 },
   "retail-table": { x: 14.5, y: 23.1, z: 1.35 },
@@ -492,11 +482,11 @@ const PIN_POS: Record<string, { x: number; y: number; z: number }> = {
 const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[] = [
   { x: 13.2, y: 1.9, z: 3.55, ar: "☕ بار القهوة ومكان التحضير", en: "☕ Coffee bar & brew station" },
   { x: 18.1, y: 4.7, z: 2.9, ar: "➜ المدخل", en: "➜ Entrance" },
-  { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 7 مقاعد", en: "Dark sofa lounges · 7 seats each" },
+  { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 5 مقاعد", en: "Dark sofa lounges · 5 seats each" },
   { x: 0.6, y: 1.7, z: 2.75, ar: "🚻 دورات المياه", en: "🚻 Restrooms" },
   { x: 16.9, y: 20.6, z: 2.1, ar: "بار النافذة · 5 كراسٍ", en: "Window bar · 5 chairs" },
   { x: 13.3, y: 15.0, z: 2.0, ar: "البنش الأسود · 6 وسائد + 5 مقاعد", en: "Black bench · 6 + 5 seats" },
-  { x: 4.2, y: 16.6, z: 2.15, ar: "الطاولة الجماعية · 6 كراسٍ", en: "Communal table · 6 chairs" },
+  { x: 3.1, y: 16.75, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 5 مقاعد", en: "Dark sofa lounges · 5 seats each" },
   { x: 8.35, y: 16.2, z: 2.0, ar: "كراسٍ زيتونية ×3", en: "Olive chairs ×3" },
   { x: 5.2, y: 24.6, z: 2.2, ar: "الكنب الكريمي والشيزلونج", en: "Cream sofa & chaise" },
   { x: 14.5, y: 24.6, z: 3.0, ar: "ركن الرفوف · طاولة 4 كراسٍ", en: "Shelf corner · table for 4" },
@@ -509,7 +499,7 @@ const ZONE_INLAYS: { x: number; y: number; w: number; d: number; color: string }
   { x: 0.3, y: 2.2, w: 6.2, d: 9.2, color: "rgba(96,165,250,0.13)" },  // جلستا الكنب الداكن
   { x: 15.7, y: 10.2, w: 2.1, d: 10.2, color: "rgba(56,189,248,0.14)" }, // بار النافذة
   { x: 12.1, y: 9.5, w: 3.2, d: 11.2, color: "rgba(167,139,250,0.15)" }, // البنش
-  { x: 1.7, y: 13.9, w: 5.2, d: 5.4, color: "rgba(52,211,153,0.13)" },  // الطاولة الجماعية
+  { x: 0.3, y: 13.3, w: 6.2, d: 6.9, color: "rgba(96,165,250,0.13)" },  // جلستا الكنب الداكن الوسطيتان
   { x: 6.9, y: 13.6, w: 3.1, d: 5.2, color: "rgba(163,230,53,0.12)" },  // الزيتونية
   { x: 0.3, y: 19.9, w: 10.2, d: 6.0, color: "rgba(251,191,36,0.13)" }, // الكريمي والشيزلونج
   { x: 12.2, y: 21.5, w: 5.3, d: 4.4, color: "rgba(244,114,182,0.12)" }, // ركن الرفوف
@@ -519,7 +509,8 @@ const ZONE_INLAYS: { x: number; y: number; w: number; d: number; color: string }
 const SHADOWS: { x: number; y: number; rx: number; ry: number }[] = [
   { x: 13.2, y: 2.0, rx: 4.8, ry: 1.9 }, { x: 3.0, y: 4.4, rx: 2.6, ry: 2.4 },
   { x: 3.0, y: 9.2, rx: 2.6, ry: 2.4 }, { x: 13.7, y: 15.0, rx: 1.7, ry: 5.9 },
-  { x: 16.7, y: 15.2, rx: 1.1, ry: 5.5 }, { x: 4.2, y: 16.6, rx: 2.5, ry: 2.9 },
+  { x: 16.7, y: 15.2, rx: 1.1, ry: 5.5 }, { x: 3.0, y: 15.1, rx: 2.6, ry: 2.1 },
+  { x: 3.0, y: 18.4, rx: 2.6, ry: 2.1 },
   { x: 8.3, y: 16.2, rx: 1.5, ry: 2.5 }, { x: 3.4, y: 23.8, rx: 3.4, ry: 2.9 },
   { x: 8.7, y: 24.4, rx: 1.7, ry: 1.7 }, { x: 14.5, y: 23.1, rx: 2.0, ry: 1.8 },
   { x: 4.75, y: 20.9, rx: 2.0, ry: 1.0 },
@@ -1187,8 +1178,8 @@ export function FloorPlan({
         ref={canvasRef}
         role="img"
         aria-label={lang === "ar"
-          ? "نموذج هندسي تفاعلي لمكان Welo كاملاً: بار القهوة ومكان التحضير، كراسي النافذة الخمسة، البنش الأسود، جلسات الكنب، الطاولة الجماعية والكنب الكريمي. اسحب للتدوير وقرّب بإصبعين واضغط على الكنب أو الكرسي أو الطاولة لاختياره، والرقم على كل مكان هو عدد مقاعده"
-          : "Interactive architectural model of the whole Welo place: coffee bar and brew station, five window chairs, black bench, sofa lounges, communal table and cream sofa. Drag to rotate, pinch to zoom, tap a sofa, chair or table to choose it; the number on each spot is its seat count"}
+          ? "نموذج هندسي تفاعلي لمكان Welo كاملاً: بار القهوة ومكان التحضير، كراسي النافذة الخمسة، البنش الأسود، أربع جلسات كنب داكن والكنب الكريمي. اسحب للتدوير وقرّب بإصبعين واضغط على الكنب أو الكرسي أو الطاولة لاختياره، والرقم على كل مكان هو عدد مقاعده"
+          : "Interactive architectural model of the whole Welo place: coffee bar and brew station, five window chairs, black bench, four dark sofa lounges and cream sofa. Drag to rotate, pinch to zoom, tap a sofa, chair or table to choose it; the number on each spot is its seat count"}
         className="block h-[540px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
       />
       <div className="absolute inset-x-3 top-3 flex flex-wrap gap-1.5">
