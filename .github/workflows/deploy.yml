@@ -1,0 +1,30 @@
+name: Deploy to Firebase
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VITE_FIREBASE_API_KEY: AIzaSyAk2RdJ483YAI_8jHwiRlDl4MdYDW9Ptew
+      VITE_FIREBASE_AUTH_DOMAIN: welo-cafe.firebaseapp.com
+      VITE_FIREBASE_PROJECT_ID: welo-cafe
+      VITE_FIREBASE_STORAGE_BUCKET: welo-cafe.firebasestorage.app
+      VITE_FIREBASE_MESSAGING_SENDER_ID: "682225382460"
+      VITE_FIREBASE_APP_ID: "1:682225382460:web:71017f2e837690556aff39"
+      VITE_STAFF_EMAIL_DOMAIN: staff.welo.internal
+      GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/service-account.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Write Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > service-account.json
+      - run: npx -y firebase-tools@latest deploy --only hosting,firestore:rules,firestore:indexes --project welo-cafe --non-interactive
