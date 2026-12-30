@@ -16,6 +16,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  where,
   writeBatch,
   type DocumentData,
   type Query,
@@ -113,6 +114,126 @@ function auditInBatch(
     detail,
     createdAt: serverTimestamp(),
   });
+}
+
+/**
+ * طلب المحلي وحجزه المرتبط كيان واحد عند الزبون: رفض/إلغاء أحدهما
+ * يلغي الآخر ويحرر المكان، في نفس الدفعة حتى لا يبقى مكان محجوز
+ * لطلب ملغي ولا طلب حي بلا مكان.
+ */
+async function findReservationByCode(code: string): Promise<Reservation | null> {
+  if (!code) return null;
+  const snap = await getDocs(
+    query(collection(getDb(), "reservations"), where("code", "==", code), limit(1)),
+  );
+  const found = snap.docs[0];
+  return found ? toReservation(found.id, found.data()) : null;
+}
+
+async function findOrderByReservationCode(code: string): Promise<Order | null> {
+  if (!code) return null;
+  const snap = await getDocs(
+    query(collection(getDb(), "orders"), where("reservationCode", "==", code), limit(1)),
+  );
+  const found = snap.docs[0];
+  return found ? toOrder(found.id, found.data()) : null;
+}
+
+/** يلغي الحجز المرتبط داخل نفس الدفعة ويحرر مكانه. يعيد true إن أُلغي فعلاً. */
+async function cancelLinkedReservationInBatch(
+  batch: WriteBatch,
+  actor: Actor,
+  order: Order,
+  reason: string,
+): Promise<boolean> {
+  const reservation = await findReservationByCode(order.reservationCode ?? "");
+  if (!reservation) return false;
+  if (!["pending", "confirmed", "seated"].includes(reservation.status)) return false;
+  const db = getDb();
+  const rejectReason = reason || `أُلغي مع الطلب ${order.code}`;
+  batch.update(doc(db, "reservations", reservation.id), {
+    status: "cancelled",
+    rejectReason,
+    handledBy: actor.name,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(
+    doc(db, "reservationStatus", reservation.code),
+    {
+      code: reservation.code,
+      reservationId: reservation.id,
+      status: "cancelled",
+      rejectReason,
+      tableNo: reservation.tableNo,
+      spotLabel: reservation.spotLabel,
+      date: reservation.date,
+      time: reservation.time,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  // تحرير المكان فقط إن كان الحجز الحالي ما زال مالكه (نفس معرف
+  // المكان/الوقت قد يعود لحجز جديد بعد تحريره سابقاً)
+  const holdRef = doc(
+    db,
+    "spotHolds",
+    holdId(reservation.date, reservation.time, reservation.spotId, reservation.tableNo),
+  );
+  const holdSnap = await getDoc(holdRef);
+  if (holdSnap.exists() && holdSnap.data().reservationId === reservation.id) {
+    batch.delete(holdRef);
+  }
+  auditInBatch(
+    batch,
+    actor,
+    "reservation",
+    reservation.code,
+    "حجز ملغي",
+    `أُلغي تلقائياً مع الطلب ${order.code}${reason ? ` · ${reason}` : ""}`,
+  );
+  return true;
+}
+
+/** يلغي طلب المحلي المرتبط داخل نفس الدفعة إن كان ما زال قابلاً للإلغاء. */
+async function cancelLinkedOrderInBatch(
+  batch: WriteBatch,
+  actor: Actor,
+  reservation: Reservation,
+  reason: string,
+): Promise<boolean> {
+  const order = await findOrderByReservationCode(reservation.code);
+  if (!order) return false;
+  if (!["new", "accepted", "preparing"].includes(order.status)) return false;
+  const db = getDb();
+  const rejectReason = reason || `أُلغي مع الحجز ${reservation.code}`;
+  batch.update(doc(db, "orders", order.id), {
+    status: "cancelled",
+    rejectReason,
+    handledBy: actor.name,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(
+    doc(db, "orderStatus", order.code),
+    {
+      code: order.code,
+      orderId: order.id,
+      status: "cancelled",
+      prepMinutes: order.prepMinutes,
+      rejectReason,
+      totalHalalas: order.totalHalalas,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  auditInBatch(
+    batch,
+    actor,
+    "order",
+    order.code,
+    "طلب ملغي",
+    `أُلغي تلقائياً مع الحجز ${reservation.code}${reason ? ` · ${reason}` : ""}`,
+  );
+  return true;
 }
 
 function toMenuItem(id: string, data: DocumentData): MenuItem {
@@ -576,10 +697,27 @@ export const api = {
       },
       { merge: true },
     );
-    const detail =
+    let detail =
       args.status === "accepted" && args.prepMinutes
         ? `وقت تحضير متوقع ${args.prepMinutes} دقيقة`
         : (args.reason ?? "");
+    // رفض/إلغاء طلب محلي يلغي حجزه المرتبط ويحرر المكان بنفس الدفعة
+    if (
+      (args.status === "rejected" || args.status === "cancelled") &&
+      order.reservationCode
+    ) {
+      const cancelled = await cancelLinkedReservationInBatch(
+        batch,
+        actor,
+        order,
+        args.reason ?? "",
+      );
+      if (cancelled) {
+        detail = [detail, `أُلغي الحجز المرتبط ${order.reservationCode} وحُرّر المكان`]
+          .filter(Boolean)
+          .join(" · ");
+      }
+    }
     auditInBatch(batch, actor, "order", order.code, `طلب ${ORDER_STATUS_AR[args.status]}`, detail);
     await batch.commit().catch((err) => {
       throw adminFriendlyError(err, "تعذّر تحديث الطلب");
@@ -687,6 +825,17 @@ export const api = {
     if (args.time) changes.push(`الوقت ${args.time}`);
     if (args.date) changes.push(`التاريخ ${args.date}`);
     if (args.reason) changes.push(args.reason);
+    // رفض/إلغاء حجز جاء من طلب محلي يلغي الطلب المرتبط بنفس الدفعة
+    // إن كان ما زال قابلاً للإلغاء (جديد/مقبول/قيد التحضير)
+    if (args.status === "rejected" || args.status === "cancelled") {
+      const cancelled = await cancelLinkedOrderInBatch(
+        batch,
+        actor,
+        reservation,
+        args.reason ?? "",
+      );
+      if (cancelled) changes.push("أُلغي طلب المحلي المرتبط");
+    }
     auditInBatch(batch, actor, "reservation", reservation.code, "تحديث حجز", changes.join(" · "));
     await batch.commit().catch((err) => {
       throw adminFriendlyError(err, "تعذّر تحديث الحجز");
