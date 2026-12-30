@@ -493,7 +493,7 @@ const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[]
   { x: 13.2, y: 1.9, z: 3.55, ar: "بار القهوة ومكان التحضير", en: "Coffee bar & brew station" },
   { x: 18.1, y: 4.7, z: 2.9, ar: "المدخل", en: "Entrance" },
   { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 7 مقاعد", en: "Dark sofa lounges · 7 seats each" },
-  { x: 0.6, y: 1.7, z: 2.75, ar: "المطبخ", en: "Kitchen" },
+  { x: 0.6, y: 1.7, z: 2.75, ar: "دورات المياه", en: "Restrooms" },
   { x: 16.9, y: 20.6, z: 2.1, ar: "بار النافذة · 5 كراسٍ", en: "Window bar · 5 chairs" },
   { x: 13.3, y: 15.0, z: 2.0, ar: "البنش الأسود · 6 وسائد + 5 مقاعد", en: "Black bench · 6 + 5 seats" },
   { x: 4.2, y: 16.6, z: 2.15, ar: "الطاولة الجماعية · 6 كراسٍ", en: "Communal table · 6 chairs" },
