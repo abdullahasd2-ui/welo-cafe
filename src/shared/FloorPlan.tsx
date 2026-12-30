@@ -256,13 +256,13 @@ function buildScene(): Box[] {
   for (let i = 0; i < 10; i++) {
     const y = 1.3 + i * 2.6;
     const isDoor = y > 2.6 && y < 6.8;
-    b.push({ x: 18, y, z: 0, w: 0.09, d: 2.44, h: isDoor ? 2.45 : 3.15, color: C.glass, alpha: 0.18, noStroke: true });
-    b.push({ x: 18, y: y - 1.28, z: 0, w: 0.16, d: 0.12, h: 3.25, color: C.black });
-    b.push({ x: 18, y, z: 1.55, w: 0.12, d: 2.44, h: 0.09, color: C.black, noStroke: true });
+    b.push({ x: 18, y, z: 0, w: 0.09, d: 2.44, h: isDoor ? 2.45 : 3.15, color: C.glass, alpha: 0.18, noStroke: true, side: "E" });
+    b.push({ x: 18, y: y - 1.28, z: 0, w: 0.16, d: 0.12, h: 3.25, color: C.black, side: "E" });
+    b.push({ x: 18, y, z: 1.55, w: 0.12, d: 2.44, h: 0.09, color: C.black, noStroke: true, side: "E" });
   }
-  b.push({ x: 18, y: 13, z: 3.18, w: 0.16, d: 26, h: 0.16, color: C.black });
+  b.push({ x: 18, y: 13, z: 3.18, w: 0.16, d: 26, h: 0.16, color: C.black, side: "E" });
   // أبواب المدخل الزجاجية بمقابض
-  b.push({ x: 18, y: 4.7, z: 2.45, w: 0.14, d: 3.6, h: 0.12, color: C.black });
+  b.push({ x: 18, y: 4.7, z: 2.45, w: 0.14, d: 3.6, h: 0.12, color: C.black, side: "E" });
   b.push({ x: 17.9, y: 4.45, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
   b.push({ x: 17.9, y: 4.95, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
 
@@ -537,6 +537,30 @@ const PRESETS: { key: string; ar: string; en: string; view: ViewState }[] = [
   { key: "seats", ar: "الجلسات", en: "Seating", view: { yaw: 0.55, pitch: 0.88, zoom: 1.7, tx: 9.5, ty: 13.5 } },
 ];
 
+/* حدود تحكم مريحة: ميلان بين ٢٨° و٥٥° فقط، فلا تنقلب الكاميرا من فوق
+   ولا تصير عمودية، وتكبير وتحريك محدودان فلا يضيع النموذج من الإطار. */
+const PITCH_MIN = 0.49; // ~28°
+const PITCH_MAX = 0.96; // ~55°
+const ZOOM_MIN = 0.82;
+const ZOOM_MAX = 2.6;
+const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** تثبيت العرض داخل حدود آمنة حتى لا يخرج النموذج من الشاشة أبداً */
+function clampView(v: ViewState): ViewState {
+  return {
+    yaw: v.yaw,
+    pitch: clampNum(v.pitch, PITCH_MIN, PITCH_MAX),
+    zoom: clampNum(v.zoom, ZOOM_MIN, ZOOM_MAX),
+    tx: clampNum(v.tx, 1.5, 19.5),
+    ty: clampNum(v.ty, 1.5, 24.5),
+  };
+}
+/** مقاومة مطاطية عند حد الميلان: تتجاوز قليلاً ثم ترجع بنعومة */
+function rubberPitch(raw: number): number {
+  if (raw < PITCH_MIN) return PITCH_MIN - Math.min(0.09, (PITCH_MIN - raw) * 0.28);
+  if (raw > PITCH_MAX) return PITCH_MAX + Math.min(0.09, (raw - PITCH_MAX) * 0.28);
+  return raw;
+}
+
 export function FloorPlan({
   spots, selectedId, onSelect, lang,
 }: {
@@ -547,6 +571,8 @@ export function FloorPlan({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<ViewState>({ ...PRESETS[0]!.view });
+  // الهدف الذي تنساب إليه الكاميرا بتخميد ناعم (damping) بدل القفز المباشر
+  const targetRef = useRef<ViewState>({ ...PRESETS[0]!.view });
   const spotsRef = useRef(spots);
   spotsRef.current = spots;
   const selectedRef = useRef(selectedId);
@@ -555,6 +581,7 @@ export function FloorPlan({
   onSelectRef.current = onSelect;
   const langRef = useRef(lang);
   langRef.current = lang;
+  const hoverKeyRef = useRef<string | null>(null);
   const drawRef = useRef<() => void>(() => undefined);
   const animateRef = useRef<(view: ViewState) => void>(() => undefined);
   const [preset, setPreset] = useState("all");
@@ -578,7 +605,6 @@ export function FloorPlan({
     if (!ctx) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
-    let animRaf = 0;
     let hitPolys: { spotKey: string; pts: { x: number; y: number }[] }[] = [];
     let pinHits: { spotKey: string; x: number; y: number }[] = [];
 
@@ -759,10 +785,18 @@ export function FloorPlan({
         if (box.side) {
           const outward = box.side === "S" ? [0, -1] : box.side === "N" ? [0, 1] : box.side === "W" ? [-1, 0] : [1, 0];
           const facingCamera = outward[0]! * sinY + outward[1]! * cosY;
-          if (facingCamera > 0.18) {
-            if (box.z > 0.6) continue;
-            boxH = Math.min(boxH, 0.5);
-            boxAlpha = Math.min(boxAlpha, 0.2);
+          // قصّ تدريجي ناعم: كلما واجه الجدارُ الكاميرا انخفض وشفّ أكثر،
+          // كأنك تتحرك داخل المكان لا تنظر إليه من خلف جدار
+          const t = clampNum((facingCamera - 0.02) / 0.7, 0, 1);
+          const cut = t * t * (3 - 2 * t);
+          if (cut > 0.01) {
+            if (box.z > 0.6) {
+              boxAlpha *= 1 - cut;
+              if (boxAlpha < 0.03) continue;
+            } else {
+              boxH = boxH + (Math.min(boxH, 0.42) - boxH) * cut;
+              boxAlpha = boxAlpha + (Math.min(boxAlpha, 0.16) - boxAlpha) * cut;
+            }
           }
         }
         const z0 = box.z + lift, z1 = box.z + boxH + lift;
@@ -862,7 +896,9 @@ export function FloorPlan({
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const placedLabels: { x: number; y: number; w: number }[] = [];
-      for (const zone of ZONE_LABELS) {
+      // تسميات المناطق تختفي تدريجياً عند التقريب حتى لا تزاحم الدبابيس
+      const zoneAlpha = clampNum(1 - Math.max(0, st.zoom - 1.4) / 0.5, 0, 1);
+      for (const zone of zoneAlpha < 0.04 ? [] : ZONE_LABELS) {
         const p = project(zone.x, zone.y, zone.z);
         if (p.x < -60 || p.x > W + 60 || p.y < -20 || p.y > H + 20) continue;
         const label = langRef.current === "ar" ? zone.ar : zone.en;
@@ -880,6 +916,7 @@ export function FloorPlan({
           if (ly > H - 48) { ly = Math.max(18, clash.y - 28); break; }
         }
         placedLabels.push({ x: lx, y: ly, w: tw });
+        ctx.globalAlpha = zoneAlpha;
         ctx.fillStyle = "rgba(10,8,6,0.92)";
         ctx.beginPath();
         ctx.roundRect(lx - tw / 2, ly - 13, tw, 26, 13);
@@ -889,6 +926,7 @@ export function FloorPlan({
         ctx.stroke();
         ctx.fillStyle = "#fff6e0";
         ctx.fillText(label, lx, ly + 0.5);
+        ctx.globalAlpha = 1;
       }
 
       /* دبابيس الأماكن: رمز W + الرقم */
@@ -928,7 +966,7 @@ export function FloorPlan({
         ctx.font = `bold ${sel ? 12 : 10.5}px system-ui, sans-serif`;
         ctx.fillText(spotCode(spot.label), p.x, p.y + 0.5);
         if (stopped || spot.booked) {
-          ctx.font = "bold 12.5px system-ui, sans-serif";
+          ctx.font = "bold 10.5px system-ui, sans-serif";
           const bl = stopped
             ? langRef.current === "ar" ? "موقوف" : "Unavailable"
             : langRef.current === "ar" ? "محجوز" : "Booked";
@@ -936,12 +974,12 @@ export function FloorPlan({
           const bx = Math.min(Math.max(p.x, bw2 / 2 + 4), W - bw2 / 2 - 4);
           ctx.fillStyle = stopped ? "rgba(55,65,81,0.94)" : "rgba(127,29,29,0.94)";
           ctx.beginPath();
-          ctx.roundRect(bx - bw2 / 2, p.y - 40, bw2, 23, 11);
+          ctx.roundRect(bx - bw2 / 2, p.y - 37, bw2, 19, 9);
           ctx.fill();
           ctx.fillStyle = "#fff";
-          ctx.fillText(bl, bx, p.y - 28);
+          ctx.fillText(bl, bx, p.y - 27);
         }
-        if (!sel && !stopped && !spot.booked && st.zoom >= 1.25) {
+        if (!sel && !stopped && !spot.booked && spot.key === hoverKeyRef.current) {
           ctx.font = "bold 11.5px system-ui, sans-serif";
           const nl = `${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
           const nw = ctx.measureText(nl).width + 16;
@@ -981,37 +1019,137 @@ export function FloorPlan({
     const ensure = () => { if (!raf) raf = requestAnimationFrame(draw); };
     drawRef.current = ensure;
 
-    const animateTo = (view: ViewState) => {
+    /* ===== محرك كاميرا ناعم: هدف + تخميد + قصور ذاتي =====
+       كل إدخال يحرّك الهدف فقط، والكاميرا تنساب إليه بتخميد أُسّي
+       مستقل عن معدل الإطارات، فلا قفز ولا اهتزاز على الآيفون/الآيباد. */
+    let loopRaf = 0;
+    let lastTickAt = 0;
+    let velYaw = 0, velPitch = 0; // راديان/ثانية للقصور بعد الإفلات
+    let dragging = false;
+
+    const fitScale = (v: ViewState): number => {
+      const rect = canvas.getBoundingClientRect();
+      const W = Math.max(280, rect.width), H = Math.max(320, rect.height);
+      const cosY = Math.cos(v.yaw), sinY = Math.sin(v.yaw);
+      const sinP = Math.sin(v.pitch), cosP = Math.cos(v.pitch);
+      const corners: [number, number, number][] = [
+        [0, 0, 0], [21.6, 0, 0], [21.6, 26, 0], [0, 26, 0], [9, 13, 3.4],
+      ];
+      const pts = corners.map(([x, y, z]) => {
+        const dx = x - v.tx, dy = y - v.ty;
+        const rx = dx * cosY - dy * sinY;
+        const ry = dx * sinY + dy * cosY;
+        return { x: rx, y: ry * sinP - z * cosP };
+      });
+      const bw = Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x));
+      const bh = Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y));
+      return Math.min((W - 14) / Math.max(bw, 1), (H - 54) / Math.max(bh, 1)) * v.zoom;
+    };
+
+    const tick = (now: number) => {
+      loopRaf = 0;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTickAt) / 1000 || 0.016));
+      lastTickAt = now;
       if (reduced) {
-        stateRef.current = { ...view };
-        ensure();
+        stateRef.current = clampView(targetRef.current);
+        velYaw = 0; velPitch = 0;
+        draw();
         return;
       }
-      const from = { ...stateRef.current };
-      const t0 = performance.now();
-      const tick = (now: number) => {
-        const t = Math.min(1, (now - t0) / 650);
-        const e = 1 - Math.pow(1 - t, 3);
-        const yawDelta = Math.atan2(Math.sin(view.yaw - from.yaw), Math.cos(view.yaw - from.yaw));
-        stateRef.current = {
-          yaw: from.yaw + yawDelta * e,
-          pitch: from.pitch + (view.pitch - from.pitch) * e,
-          zoom: from.zoom + (view.zoom - from.zoom) * e,
-          tx: from.tx + (view.tx - from.tx) * e,
-          ty: from.ty + (view.ty - from.ty) * e,
-        };
+      // قصور ذاتي لطيف على الهدف بعد إفلات الإصبع
+      if (!dragging && (velYaw !== 0 || velPitch !== 0)) {
+        const tg = targetRef.current;
+        tg.yaw += velYaw * dt;
+        tg.pitch += velPitch * dt;
+        const clamped = clampView(tg);
+        if (clamped.pitch !== tg.pitch) velPitch = 0;
+        targetRef.current = clamped;
+        const decay = Math.exp(-dt * 2.3);
+        velYaw *= decay; velPitch *= decay;
+        if (Math.abs(velYaw) < 0.02) velYaw = 0;
+        if (Math.abs(velPitch) < 0.02) velPitch = 0;
+      }
+      const st = stateRef.current;
+      const tg = targetRef.current;
+      // أثناء السحب تخميد خفيف جداً فيتبع الإصبع ١:١ بلا تأخر، وبعده أنعم
+      const k = 1 - Math.exp(-dt / (dragging ? 0.032 : 0.085));
+      const yawDelta = Math.atan2(Math.sin(tg.yaw - st.yaw), Math.cos(tg.yaw - st.yaw));
+      st.yaw += yawDelta * k;
+      st.pitch += (tg.pitch - st.pitch) * k;
+      st.zoom += (tg.zoom - st.zoom) * k;
+      st.tx += (tg.tx - st.tx) * k;
+      st.ty += (tg.ty - st.ty) * k;
+      draw();
+      const settled =
+        Math.abs(yawDelta) < 0.0004 && Math.abs(tg.pitch - st.pitch) < 0.0004 &&
+        Math.abs(tg.zoom - st.zoom) < 0.0006 && Math.abs(tg.tx - st.tx) < 0.004 &&
+        Math.abs(tg.ty - st.ty) < 0.004;
+      if (!settled || velYaw !== 0 || velPitch !== 0) {
+        loopRaf = requestAnimationFrame(tick);
+      } else {
+        stateRef.current = { ...tg };
         draw();
-        if (t < 1) animRaf = requestAnimationFrame(tick);
-      };
-      if (animRaf) cancelAnimationFrame(animRaf);
-      animRaf = requestAnimationFrame(tick);
+      }
+    };
+    const kick = () => {
+      if (!loopRaf) {
+        lastTickAt = performance.now();
+        loopRaf = requestAnimationFrame(tick);
+      }
+    };
+    const animateTo = (view: ViewState) => {
+      velYaw = 0; velPitch = 0;
+      targetRef.current = clampView(view);
+      kick();
     };
     animateRef.current = animateTo;
 
+    /** تكبير حول نقطة على الشاشة (إصبعا القرص/المؤشر/النقر المزدوج)
+        بحيث تبقى النقطة تحت الإصبع ثابتة كأنك تقترب داخل المكان. */
+    const anchorZoom = (newZoom: number, px: number, py: number) => {
+      const tg = targetRef.current;
+      const zoom = clampNum(newZoom, ZOOM_MIN, ZOOM_MAX);
+      const rect = canvas.getBoundingClientRect();
+      const W = rect.width, H = rect.height;
+      const scale0 = fitScale(tg);
+      const cosY = Math.cos(tg.yaw), sinY = Math.sin(tg.yaw);
+      const sinP = Math.max(0.3, Math.sin(tg.pitch));
+      const worldUnder = (scale: number) => {
+        const rx = (px - W / 2) / scale;
+        const ry = (py - H / 2) / scale / sinP;
+        return {
+          x: tg.tx + rx * cosY + ry * sinY,
+          y: tg.ty - rx * sinY + ry * cosY,
+        };
+      };
+      const before = worldUnder(scale0);
+      // scale يتناسب طردياً مع zoom
+      const scale1 = scale0 * (zoom / tg.zoom);
+      tg.zoom = zoom;
+      const rx1 = (px - W / 2) / scale1;
+      const ry1 = (py - H / 2) / scale1 / sinP;
+      tg.tx = before.x - (rx1 * cosY + ry1 * sinY);
+      tg.ty = before.y - (-rx1 * sinY + ry1 * cosY);
+      targetRef.current = clampView(tg);
+      kick();
+    };
+    const panBy = (dx: number, dy: number) => {
+      const tg = targetRef.current;
+      const scale = fitScale(tg);
+      const cosY = Math.cos(tg.yaw), sinY = Math.sin(tg.yaw);
+      const sinP = Math.max(0.3, Math.sin(tg.pitch));
+      const rx = -dx / scale;
+      const ry = -dy / scale / sinP;
+      tg.tx += rx * cosY + ry * sinY;
+      tg.ty += -rx * sinY + ry * cosY;
+      targetRef.current = clampView(tg);
+      kick();
+    };
+
     if (!reduced) {
-      const target = { ...stateRef.current };
-      stateRef.current = { ...target, yaw: target.yaw - 0.4, zoom: 0.92 };
-      animateTo(target);
+      const target = { ...targetRef.current };
+      stateRef.current = { ...target, yaw: target.yaw - 0.35, zoom: 0.94 };
+      kick();
     } else {
       ensure();
     }
@@ -1040,24 +1178,9 @@ export function FloorPlan({
     let downAt = 0;
     let downPos = { x: 0, y: 0 };
     let moved = 0;
-    let velYaw = 0, velPitch = 0, lastMoveAt = 0;
-    let inertiaRaf = 0;
-    let lastMid: { x: number; y: number } | null = null;
-    const stopInertia = () => { if (inertiaRaf) cancelAnimationFrame(inertiaRaf); inertiaRaf = 0; };
-    const startInertia = () => {
-      if (reduced) return;
-      stopInertia();
-      const step = () => {
-        velYaw *= 0.94; velPitch *= 0.94;
-        if (Math.abs(velYaw) < 0.00004 && Math.abs(velPitch) < 0.00004) { inertiaRaf = 0; return; }
-        const st = stateRef.current;
-        st.yaw += velYaw;
-        st.pitch = Math.min(1.28, Math.max(0.42, st.pitch + velPitch));
-        draw();
-        inertiaRaf = requestAnimationFrame(step);
-      };
-      inertiaRaf = requestAnimationFrame(step);
-    };
+    let lastMoveAt = 0;
+    let dragRawPitch = targetRef.current.pitch;
+    let lastTap = { at: 0, x: 0, y: 0 };
 
     const hitTest = (px: number, py: number): PlanSpot | undefined => {
       for (const pin of pinHits) {
@@ -1085,19 +1208,21 @@ export function FloorPlan({
 
     const onPointerDown = (e: PointerEvent) => {
       dismissHintRef.current();
-      stopInertia();
       velYaw = 0; velPitch = 0;
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragging = true;
       if (pointers.size === 1) {
         downAt = performance.now();
         downPos = { x: e.clientX, y: e.clientY };
         moved = 0;
+        dragRawPitch = targetRef.current.pitch;
+        lastMoveAt = performance.now();
       }
       if (pointers.size === 2) {
         const [a, b2] = [...pointers.values()];
         lastPinch = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
-        lastMid = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
+        moved = 999; // قرص بإصبعين ليس نقرة اختيار
       }
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -1105,64 +1230,92 @@ export function FloorPlan({
       if (!prev) {
         if (e.pointerType === "mouse") {
           const rect = canvas.getBoundingClientRect();
-          canvas.style.cursor = hitTest(e.clientX - rect.left, e.clientY - rect.top) ? "pointer" : "grab";
+          const spot = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+          canvas.style.cursor = spot ? "pointer" : "grab";
+          const key = spot?.key ?? null;
+          if (key !== hoverKeyRef.current) {
+            hoverKeyRef.current = key;
+            ensure();
+          }
         }
         return;
       }
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved += Math.abs(dx) + Math.abs(dy);
-      const st = stateRef.current;
+      const tg = targetRef.current;
       if (pointers.size === 2) {
         const [a, b2] = [...pointers.values()];
         const dist = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
-        if (lastPinch > 0) st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * (dist / lastPinch)));
+        const rect = canvas.getBoundingClientRect();
+        const mid = { x: (a!.x + b2!.x) / 2 - rect.left, y: (a!.y + b2!.y) / 2 - rect.top };
+        if (lastPinch > 0) anchorZoom(tg.zoom * (dist / lastPinch), mid.x, mid.y);
         lastPinch = dist;
-        const mid = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
-        if (lastMid) {
-          const k = 14 / Math.max(st.zoom, 0.6);
-          st.tx = Math.min(20, Math.max(-2, st.tx - (mid.x - lastMid.x) / k));
-          st.ty = Math.min(28, Math.max(-2, st.ty - (mid.y - lastMid.y) / k));
-        }
-        lastMid = mid;
       } else if (e.shiftKey) {
-        const k = 14 / Math.max(st.zoom, 0.6);
-        st.tx = Math.min(20, Math.max(-2, st.tx - dx / k));
-        st.ty = Math.min(28, Math.max(-2, st.ty - dy / k));
+        panBy(dx, dy);
       } else {
-        // اتجاه طبيعي مع اليد: في الإسقاط الحالي زيادة yaw تحرّك واجهة
-        // النموذج يساراً، لذا ننقصها عند السحب يميناً ليدور مع يدك يميناً،
-        // والعكس عند السحب يساراً.
-        st.yaw -= dx * 0.0075;
-        st.pitch = Math.min(1.28, Math.max(0.42, st.pitch + dy * 0.0045));
+        // سحب طبيعي مع اليد وحساسية أهدأ: يمين = يدور يميناً،
+        // والميلان بمقاومة مطاطية عند الحدين فلا ينقلب النموذج
+        const dYaw = -dx * 0.0052;
+        const dPitch = dy * 0.003;
+        tg.yaw += dYaw;
+        dragRawPitch += dPitch;
+        tg.pitch = rubberPitch(dragRawPitch);
         const nowMs = performance.now();
-        if (nowMs - lastMoveAt < 90) {
-          velYaw = velYaw * 0.6 + (-dx * 0.0075) * 0.4;
-          velPitch = velPitch * 0.6 + (dy * 0.0045) * 0.4;
-        } else { velYaw = -dx * 0.0075; velPitch = dy * 0.0045; }
+        const dtSec = (nowMs - lastMoveAt) / 1000;
+        if (dtSec > 0.004 && dtSec < 0.12) {
+          velYaw = clampNum(velYaw * 0.6 + (dYaw / dtSec) * 0.4, -2.4, 2.4);
+          velPitch = clampNum(velPitch * 0.6 + (dPitch / dtSec) * 0.4, -1.4, 1.4);
+        }
         lastMoveAt = nowMs;
+        kick();
       }
-      ensure();
     };
     const onPointerUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
-      if (pointers.size < 2) lastMid = null;
-      if (pointers.size === 0 && moved >= 16 && performance.now() - lastMoveAt < 90) startInertia();
-      const quick = performance.now() - downAt < 500;
-      const still = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 8 && moved < 16;
-      if (quick && still && pointers.size === 0) {
-        const rect = canvas.getBoundingClientRect();
-        const spot = hitTest(e.clientX - rect.left, e.clientY - rect.top);
-        if (spot) onSelectRef.current(spot);
+      if (pointers.size < 2) lastPinch = 0;
+      if (pointers.size === 1) {
+        // بقي إصبع بعد القرص: أكمل التدوير منه دون قفزة
+        moved = 999;
+        dragRawPitch = targetRef.current.pitch;
+        lastMoveAt = performance.now();
+        velYaw = 0; velPitch = 0;
       }
-      ensure();
+      if (pointers.size === 0) {
+        dragging = false;
+        // رجوع ناعم من تجاوز حد الميلان
+        targetRef.current = clampView(targetRef.current);
+        const flung = moved >= 16 && performance.now() - lastMoveAt < 90;
+        if (!flung || reduced) { velYaw = 0; velPitch = 0; }
+        const quick = performance.now() - downAt < 500;
+        const still = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 9 && moved < 16;
+        if (quick && still) {
+          const rect = canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left, py = e.clientY - rect.top;
+          const spot = hitTest(px, py);
+          if (spot) onSelectRef.current(spot);
+          // نقر مزدوج: تقريب حول النقطة أو رجوع لعرض المكان كاملاً
+          const nowMs = performance.now();
+          if (nowMs - lastTap.at < 350 && Math.hypot(px - lastTap.x, py - lastTap.y) < 52) {
+            if (targetRef.current.zoom > 1.45) animateTo({ ...PRESETS[0]!.view });
+            else anchorZoom(1.9, px, py);
+            lastTap = { at: 0, x: 0, y: 0 };
+          } else {
+            lastTap = { at: nowMs, x: px, y: py };
+          }
+        }
+        kick();
+      }
     };
     const onWheel = (e: WheelEvent) => {
       dismissHintRef.current();
       e.preventDefault();
-      const st = stateRef.current;
-      const zoom = Math.min(3.2, Math.max(0.6, st.zoom * Math.exp(-e.deltaY * 0.0016)));
-      animateTo({ ...st, zoom });
+      velYaw = 0; velPitch = 0;
+      const rect = canvas.getBoundingClientRect();
+      anchorZoom(
+        targetRef.current.zoom * Math.exp(-e.deltaY * 0.0013),
+        e.clientX - rect.left, e.clientY - rect.top,
+      );
     };
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
@@ -1171,8 +1324,7 @@ export function FloorPlan({
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       if (raf) cancelAnimationFrame(raf);
-      if (animRaf) cancelAnimationFrame(animRaf);
-      stopInertia();
+      if (loopRaf) cancelAnimationFrame(loopRaf);
       ro.disconnect();
       io.disconnect();
       if (visibleTimer) window.clearInterval(visibleTimer);
@@ -1190,8 +1342,8 @@ export function FloorPlan({
   }, [spots, selectedId, lang]);
 
   const zoomBy = (f: number) => {
-    const st = stateRef.current;
-    animateRef.current({ ...st, zoom: Math.min(3.2, Math.max(0.6, st.zoom * f)) });
+    const tg = targetRef.current;
+    animateRef.current({ ...tg, zoom: clampNum(tg.zoom * f, ZOOM_MIN, ZOOM_MAX) });
   };
 
   const selectedSpot = spots.find((spot) => spot.id === selectedId) ?? null;
