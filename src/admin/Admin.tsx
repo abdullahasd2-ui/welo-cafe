@@ -45,6 +45,39 @@ const RES_STATUS_STYLE: Record<Reservation["status"], string> = {
   cancelled: "bg-[var(--surface-2)] text-[var(--dim)] line-through",
 };
 
+function waLink(phone: string, text: string): string {
+  const digits = phone.replace(/\D/g, "").replace(/^0/, "966");
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+function orderWaText(order: Order): string {
+  const hello = `مرحباً ${order.customerName}، معك Welo كافيه.`;
+  switch (order.status) {
+    case "ready":
+      return `${hello}\nطلبك ${order.code} جاهز للاستلام الآن. المجموع ${sar(order.totalHalalas)} والدفع عند الاستلام. ننتظرك!`;
+    case "accepted":
+      return `${hello}\nتم قبول طلبك ${order.code}${order.prepMinutes ? ` وسيكون جاهزاً خلال ${order.prepMinutes} دقيقة تقريباً` : ""}.`;
+    case "preparing":
+      return `${hello}\nطلبك ${order.code} قيد التحضير الآن، وسنعلمك فور جاهزيته.`;
+    case "rejected":
+    case "cancelled":
+      return `${hello}\nنعتذر، تعذر تنفيذ طلبك ${order.code}${order.rejectReason ? `: ${order.rejectReason}` : ""}.`;
+    default:
+      return `${hello}\nبخصوص طلبك ${order.code}.`;
+  }
+}
+function reservationWaText(r: Reservation): string {
+  const hello = `مرحباً ${r.customerName}، معك Welo كافيه.`;
+  const details = `${r.spotLabel || "طاولتك"} يوم ${r.date} الساعة ${timeLabel(r.time)} لعدد ${r.guests} ضيوف`;
+  switch (r.status) {
+    case "confirmed":
+      return `${hello}\nتم تأكيد حجزك ${r.code}: ${details}. ننتظرك!`;
+    case "rejected":
+    case "cancelled":
+      return `${hello}\nنعتذر، تعذر تأكيد حجزك ${r.code}${r.rejectReason ? `: ${r.rejectReason}` : ""}.`;
+    default:
+      return `${hello}\nبخصوص حجزك ${r.code}: ${details}.`;
+  }
+}
 function sar(halalas: number): string {
   const v = halalas / 100;
   return `${Number.isInteger(v) ? v : v.toFixed(2)} ر.س`;
@@ -669,7 +702,7 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
           <Phone size={14} /> <span dir="ltr">{order.phone}</span>
         </a>
         <a
-          href={`https://wa.me/${order.phone.replace(/\D/g, "").replace(/^0/, "966")}`}
+          href={waLink(order.phone, orderWaText(order))}
           target="_blank" rel="noreferrer"
           className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
           aria-label={`واتساب ${order.customerName}`}
@@ -889,7 +922,7 @@ function ReservationCard({
           <Phone size={14} /> <span dir="ltr">{r.phone}</span>
         </a>
         <a
-          href={`https://wa.me/${r.phone.replace(/\D/g, "").replace(/^0/, "966")}`}
+          href={waLink(r.phone, reservationWaText(r))}
           target="_blank" rel="noreferrer"
           className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
           aria-label={`واتساب ${r.customerName}`}
