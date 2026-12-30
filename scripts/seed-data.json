@@ -194,7 +194,7 @@
     {
       "id": "window-1",
       "key": "window-1",
-      "label": "W1 · كرسي النافذة 1",
+      "label": "W1",
       "kind": "chair",
       "capacity": 1,
       "x": 920,
@@ -208,7 +208,7 @@
     {
       "id": "window-2",
       "key": "window-2",
-      "label": "W2 · كرسي النافذة 2",
+      "label": "W2",
       "kind": "chair",
       "capacity": 1,
       "x": 920,
@@ -222,7 +222,7 @@
     {
       "id": "window-3",
       "key": "window-3",
-      "label": "W3 · كرسي النافذة 3",
+      "label": "W3",
       "kind": "chair",
       "capacity": 1,
       "x": 920,
@@ -236,7 +236,7 @@
     {
       "id": "window-4",
       "key": "window-4",
-      "label": "W4 · كرسي النافذة 4",
+      "label": "W4",
       "kind": "chair",
       "capacity": 1,
       "x": 920,
@@ -250,7 +250,7 @@
     {
       "id": "window-5",
       "key": "window-5",
-      "label": "W5 · كرسي النافذة 5",
+      "label": "W5",
       "kind": "chair",
       "capacity": 1,
       "x": 920,
@@ -264,7 +264,7 @@
     {
       "id": "bench-1",
       "key": "bench-1",
-      "label": "W6 · البنش الأسود — قرب البار",
+      "label": "W6",
       "kind": "sofa",
       "capacity": 4,
       "x": 760,
@@ -278,7 +278,7 @@
     {
       "id": "bench-2",
       "key": "bench-2",
-      "label": "W7 · البنش الأسود — وسطه",
+      "label": "W7",
       "kind": "sofa",
       "capacity": 4,
       "x": 760,
@@ -292,7 +292,7 @@
     {
       "id": "bench-3",
       "key": "bench-3",
-      "label": "W8 · البنش الأسود — آخره",
+      "label": "W8",
       "kind": "sofa",
       "capacity": 4,
       "x": 760,
@@ -306,7 +306,7 @@
     {
       "id": "dark-sofa-1",
       "key": "dark-sofa-1",
-      "label": "W9 · جلسة الكنب الداكن — قرب البار",
+      "label": "W9",
       "kind": "sofa",
       "capacity": 5,
       "x": 170,
@@ -320,7 +320,7 @@
     {
       "id": "dark-sofa-2",
       "key": "dark-sofa-2",
-      "label": "W10 · جلسة الكنب الداكن — الداخلية",
+      "label": "W10",
       "kind": "sofa",
       "capacity": 5,
       "x": 170,
@@ -334,7 +334,7 @@
     {
       "id": "dark-sofa-3",
       "key": "dark-sofa-3",
-      "label": "W11 · جلسة الكنب الداكن — الوسطى",
+      "label": "W11",
       "kind": "sofa",
       "capacity": 5,
       "x": 170,
@@ -348,7 +348,7 @@
     {
       "id": "dark-sofa-4",
       "key": "dark-sofa-4",
-      "label": "W12 · جلسة الكنب الداكن — قرب الكريمي",
+      "label": "W12",
       "kind": "sofa",
       "capacity": 5,
       "x": 170,
@@ -362,7 +362,7 @@
     {
       "id": "olive-chairs",
       "key": "olive-chairs",
-      "label": "W13 · الكراسي الزيتونية المنحنية ×3",
+      "label": "W13",
       "kind": "chair",
       "capacity": 3,
       "x": 465,
@@ -376,7 +376,7 @@
     {
       "id": "beige-chairs",
       "key": "beige-chairs",
-      "label": "W14 · كرسيان بيج قماشيان",
+      "label": "W14",
       "kind": "chair",
       "capacity": 2,
       "x": 265,
@@ -390,7 +390,7 @@
     {
       "id": "cream-sofa",
       "key": "cream-sofa",
-      "label": "W15 · الكنب الكريمي",
+      "label": "W15",
       "kind": "sofa",
       "capacity": 8,
       "x": 190,
@@ -404,7 +404,7 @@
     {
       "id": "chaise",
       "key": "chaise",
-      "label": "W16 · الشيزلونج الرمادي",
+      "label": "W16",
       "kind": "sofa",
       "capacity": 4,
       "x": 485,
@@ -418,7 +418,7 @@
     {
       "id": "retail-table",
       "key": "retail-table",
-      "label": "W17 · طاولة ركن الرفوف",
+      "label": "W17",
       "kind": "table",
       "capacity": 4,
       "x": 805,

@@ -481,17 +481,10 @@ const PIN_POS: Record<string, { x: number; y: number; z: number }> = {
 };
 
 const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[] = [
-  { x: 13.2, y: 1.9, z: 3.55, ar: "☕ بار القهوة ومكان التحضير", en: "☕ Coffee bar & brew station" },
+  { x: 13.2, y: 1.9, z: 3.55, ar: "☕ البار", en: "☕ Bar" },
   { x: 18.1, y: 4.7, z: 2.9, ar: "➜ المدخل", en: "➜ Entrance" },
-  { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 5 مقاعد", en: "Dark sofa lounges · 5 seats each" },
   { x: 0.6, y: 1.7, z: 2.75, ar: "🚻 دورات المياه", en: "🚻 Restrooms" },
-  { x: 16.9, y: 20.6, z: 2.1, ar: "بار النافذة · 5 كراسٍ", en: "Window bar · 5 chairs" },
-  { x: 13.3, y: 15.0, z: 2.0, ar: "البنش الأسود · 6 وسائد + 5 مقاعد", en: "Black bench · 6 + 5 seats" },
-  { x: 3.1, y: 16.75, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 5 مقاعد", en: "Dark sofa lounges · 5 seats each" },
-  { x: 8.35, y: 16.2, z: 2.0, ar: "كراسٍ زيتونية ×3", en: "Olive chairs ×3" },
-  { x: 5.2, y: 24.6, z: 2.2, ar: "الكنب الكريمي والشيزلونج", en: "Cream sofa & chaise" },
-  { x: 14.5, y: 24.6, z: 3.0, ar: "ركن الرفوف · طاولة 4 كراسٍ", en: "Shelf corner · table for 4" },
-  { x: 19.9, y: 8.2, z: 1.6, ar: "☀ الجلسات الخارجية — مفتوحة للجميع دون حجز", en: "☀ Outdoor seating — open to everyone" },
+  { x: 19.9, y: 8.2, z: 1.6, ar: "☀ خارجي دون حجز", en: "☀ Outdoor, no booking" },
 ];
 
 /** ترميز لوني لأرضية كل منطقة جلوس حتى تُقرأ الخريطة من أول نظرة */
@@ -950,7 +943,7 @@ export function FloorPlan({
         }
         if (!sel && !stopped && !spot.booked && st.zoom >= 1.25) {
           ctx.font = "bold 11.5px system-ui, sans-serif";
-          const nl = `${spot.label} · ${seatsText(spot.capacity, langRef.current)}`;
+          const nl = `${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
           const nw = ctx.measureText(nl).width + 16;
           const nx = Math.min(Math.max(p.x, nw / 2 + 4), W - nw / 2 - 4);
           ctx.fillStyle = "rgba(10,8,6,0.88)";
@@ -965,7 +958,7 @@ export function FloorPlan({
         }
         if (sel) {
           ctx.font = "bold 15px system-ui, sans-serif";
-          const label = `${spot.label} · ${seatsText(spot.capacity, langRef.current)}`;
+          const label = `${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
           const tw = ctx.measureText(label).width + 20;
           const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
           ctx.fillStyle = "rgba(20,16,13,0.94)";
@@ -1211,8 +1204,8 @@ export function FloorPlan({
           ref={canvasRef}
           role="img"
           aria-label={ar
-            ? "نموذج هندسي تفاعلي لمكان Welo كاملاً. اسحب بإصبع واحد للتدوير واضغط مكانك لاختياره، وكل مكان له رقم W وعدد مقاعده مكتوب عنده. أو اختر من قائمة الأماكن تحت النموذج"
-            : "Interactive model of the whole Welo place. Drag with one finger to rotate and tap your spot to choose it; the number on each spot is its seat count. Or pick from the list below the model"}
+            ? "نموذج Welo: اسحب للتدوير واضغط مكانك، أو اختر من القائمة تحت"
+            : "Welo model: drag to rotate, tap your spot, or pick from the list below"}
           className="block h-[480px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
         />
 
@@ -1271,7 +1264,7 @@ export function FloorPlan({
                 {ar ? "اسحب للتدوير · اضغط مكانك لاختياره" : "Drag to rotate · tap your spot to choose it"}
               </p>
               <p className="text-sm font-semibold text-[#f7f1e3]/75">
-                {ar ? "كل مكان مرقّم W1 إلى W17، وعدد مقاعده مكتوب عنده" : "Spots are numbered W1 to W17, with seat counts shown"}
+                {ar ? "W1…W17 · عدد المقاعد عند كل مكان" : "W1…W17 · seats shown on each"}
               </p>
             </div>
           </div>
@@ -1311,7 +1304,7 @@ export function FloorPlan({
         >
           <span>{ar ? "تم اختيار مكانك ✓" : "Your spot is chosen ✓"}</span>
           <span className="opacity-90">
-            <span dir="ltr" className="text-xl font-black">{spotCode(selectedSpot.label)}</span> {selectedSpot.label.replace(/^W\d+\s*·\s*/, "")} · {seatsText(selectedSpot.capacity, ar ? "ar" : "en")}
+            <span dir="ltr" className="text-xl font-black">{spotCode(selectedSpot.label)}</span> · {seatsText(selectedSpot.capacity, ar ? "ar" : "en")}
           </span>
         </div>
       ) : (

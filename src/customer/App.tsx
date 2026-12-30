@@ -34,7 +34,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "../shared/customerApi";
-import { seatsText, spotCode, spotDesc, type MenuItem } from "../shared/types";
+import { seatsText, spotCode, type MenuItem } from "../shared/types";
 import logoImg from "../shared/assets/logo.jpg";
 import visitImg from "../shared/assets/visit-entrance.jpg";
 import filmMp4 from "../shared/assets/welo-film.mp4";
@@ -113,7 +113,7 @@ const STR = {
     name: "الاسم", namePh: "اسمك الكريم", phone: "رقم الجوال",
     fulfillment: "محلي أو سفري؟", pickup: "سفري", dineIn: "محلي",
     dineInTitle: "اختر مكانك مع طلبك",
-    dineInSub: "طلبك محلي: اختر اليوم أو بكرا والوقت، ثم اضغط مكان جلوسك في النموذج أو اختره من القائمة، وبيُحجز لك مع الطلب نفسه.",
+    dineInSub: "اختر اليوم أو بكرا والوقت، ثم مكانك.",
     errSpot: "اختر مكانك من نموذج المكان أولاً عشان نجهّز طلبك محلي",
     spotTaken: "محجوز في هذا الوقت", spotStopped: "موقوف من الإدارة", spotFree: "متاح", spotYours: "اختيارك",
     loadingSpots: "نجهّز نموذج المكان…", noSpots: "أماكن الجلوس غير متاحة للحجز حالياً، اختر سفري أو كلّمنا واتساب.",
@@ -183,7 +183,7 @@ const STR = {
     name: "Name", namePh: "Your name", phone: "Mobile number",
     fulfillment: "Dine-in or takeaway?", pickup: "Takeaway", dineIn: "Dine-in",
     dineInTitle: "Pick your seat with your order",
-    dineInSub: "Dine-in: pick today or tomorrow and a time, then tap your seat on the model or choose it from the list — it is reserved for you with this very order.",
+    dineInSub: "Pick today or tomorrow, a time, then your spot.",
     errSpot: "Choose your seat on the model first so we can prepare your dine-in order",
     spotTaken: "Booked at this time", spotStopped: "Unavailable — stopped by staff", spotFree: "Available", spotYours: "Your choice",
     loadingSpots: "Preparing the place model…", noSpots: "Seating is not bookable right now — choose takeaway or message us on WhatsApp.",
@@ -2298,8 +2298,8 @@ function MenuView({
                   </h5>
                   <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
                     {lang === "ar"
-                      ? "اضغط أي مكان متاح وبيُختار لك مباشرة. «محجوز» يعني حجزه شخص في هذا الوقت، و«موقوف» يعني أوقفته الإدارة. الجلسات الخارجية مفتوحة للجميع دون حجز."
-                      : "Tap any available spot and it is chosen for you. “Booked” means someone booked it at this time; “Unavailable” means staff stopped it. Outdoor seating is open to everyone, no booking."}
+                      ? "اضغط مكاناً متاحاً. الخارجية دون حجز."
+                      : "Tap an available spot. Outdoor: no booking."}
                   </p>
                   <div className="mt-3 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={lang === "ar" ? "أماكن الجلوس" : "Seating spots"}>
                     {dineSpots.map((spot) => {
@@ -2312,7 +2312,7 @@ function MenuView({
                           type="button"
                           role="radio"
                           aria-checked={selected}
-                          aria-label={`${spot.label} — ${seatsText(spot.capacity, lang)}${stopped ? ` — ${t.spotStopped}` : spot.booked ? ` — ${t.spotTaken}` : ""}`}
+                          aria-label={`${spotCode(spot.label)} — ${seatsText(spot.capacity, lang)}${stopped ? ` — ${t.spotStopped}` : spot.booked ? ` — ${t.spotTaken}` : ""}`}
                           disabled={unavailable}
                           onClick={() => {
                             setSelectedSpot(spot);
@@ -2331,7 +2331,6 @@ function MenuView({
                         >
                           <span className={`leading-6 ${unavailable && !selected ? "text-[var(--dim)]" : ""}`}>
                             <span dir="ltr" className="block text-2xl font-black tracking-wide">{spotCode(spot.label)}</span>
-                            <span className="block text-sm font-semibold opacity-80">{spotDesc(spot.label)}</span>
                             <span className="block text-sm font-bold">{seatsText(spot.capacity, lang)}</span>
                           </span>
                           {selected ? (

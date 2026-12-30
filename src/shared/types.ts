@@ -5,13 +5,14 @@ export type ReservationStatus =
   | "pending" | "confirmed" | "seated" | "completed" | "rejected" | "cancelled";
 export type SpotKind = "sofa" | "table" | "chair" | "counter";
 
-/** رمز المكان W + رقم (W1…W17) في بداية التسمية، وبعده الوصف. */
+/** رمز المكان فقط: W + رقم (W1…W17)، دون أي وصف. */
 export function spotCode(label: string): string {
   const m = label.match(/^W\d+/);
   return m ? m[0] : label;
 }
 export function spotDesc(label: string): string {
-  return label.replace(/^W\d+\s*·\s*/, "");
+  const m = label.match(/^W\d+\s*·\s*(.+)$/);
+  return m ? m[1]!.trim() : "";
 }
 export function seatsText(capacity: number, lang: "ar" | "en"): string {
   if (lang === "en") return capacity === 1 ? "seats 1 person" : `seats ${capacity} people`;
