@@ -11,7 +11,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
-  CalendarCheck,
   Check,
   CheckCircle2, Coffee,
   Crown,
@@ -52,12 +51,9 @@ import bgTable from "../shared/assets/bg-table.jpg";
 import bgNight from "../shared/assets/bg-night.jpg";
 import bgServe from "../shared/assets/bg-serve.jpg";
 import { FloorPlan, type PlanSpot } from "../shared/FloorPlan";
-import placeBench from "../shared/assets/place-bench.jpg";
-import placeBack from "../shared/assets/place-back.jpg";
-import placeWindow from "../shared/assets/place-window.jpg";
 
 
-type View = "home" | "menu" | "reserve" | "contact";
+type View = "home" | "menu" | "contact";
 type Cart = Record<string, number>;
 
 const PHONE_DISPLAY = "+966 53 741 6886";
@@ -73,12 +69,12 @@ type Lang = "ar" | "en";
 
 const STR = {
   ar: {
-    home: "الرئيسية", order: "اطلب", reserve: "احجز طاولة", call: "اتصال", contact: "تواصل",
+    home: "الرئيسية", order: "اطلب", call: "اتصال", contact: "تواصل",
     scrollHint: "مرّر واكتشف Welo", featuredKicker: "مختارات Welo", featuredTitle: "منتجاتنا المميزة",
     filmTitle: "فيلم Welo", filmSub: "نرحّب فيك من ٦ الصباح — شوف أجواء الكافيه بنفسك.",
     heroTitle: "Welo", heroSlogan1: "مكان يبدأ بالترحيب،", heroSlogan2: "ويستمر بالمحبة",
     heroText: "قهوة مختصة وحلا يُحضّر في مطبخنا، في حي قرطبة ببريدة. كنا نودّعكم الساعة ٢ الليل، والحين نرحّب فيك من ٦ الصباح — صباحك يبدأ بترحيبة، وكوبك الأبيض بشعار Welo يجهز على صينية حمراء وعبّاد شمس.",
-    orderNow: "اطلب الآن", reserveYours: "احجز طاولتك",
+    orderNow: "اطلب الآن", dineInCta: "اطلب محلي واختر مكانك",
     chipHours: "يومياً ٦ صباحاً – ٢ فجراً", chipPlace: "حي قرطبة، بريدة",
     chipRating: "3.9 من 161 تقييم", chipTables: "اختر مكانك من نموذج المكان",
     from6am: "من ٦ الصباح", qurtuba: "حي قرطبة",
@@ -91,9 +87,8 @@ const STR = {
     cupTitle: "كوب Welo الأبيض", cupSub: "قهوتك تُقدَّم فيه على الصينية الحمراء",
     seeMenu: "شوف المنيو كاملاً واطلب", completeOrder: (n: number) => `أكمل طلبك — في سلّتك ${n}`,
     howOrder: "كيف تطلب من Welo؟", startOrder: "ابدأ طلبك",
-    howReserve: "وكيف تحجز طاولة؟",
     visitTitle: "زورنا في قرطبة",
-    visitText: "Welo في حي قرطبة ببريدة، قرب الطريق الدائري. احجز طاولتك من الموقع، أو اطلب قهوتك للاستلام، أو كلّمنا واتساب ونجهّز لك طلبك.",
+    visitText: "Welo في حي قرطبة ببريدة، قرب الطريق الدائري. اطلب محلي واختر مكانك مع طلبك، أو اطلب سفري للاستلام، أو كلّمنا واتساب ونجهّز لك طلبك.",
     maps: "الموقع على الخريطة", whatsapp: "واتساب",
     contactTitle: "روابط تواصلنا", contactSub: "تابع Welo وكلّمنا من المكان اللي يناسبك",
     instagram: "إنستغرام", tiktok: "تيك توك", location: "الموقع", loyalty: "برنامج الولاء",
@@ -104,11 +99,6 @@ const STR = {
       { title: "اختر من المنيو", text: "تصفّح المشروبات والحلويات بأسعارها، وشوف صورة كل منتج واضحة قبل ما تختار." },
       { title: "عبّي بياناتك", text: "اسمك ورقم جوالك، واختر: سفري أو محلي — والمحلي تختار مكانك من نموذج المكان مع طلبك." },
       { title: "أرسل واستلم", text: "يوصلك رقم طلبك على طول، والدفع عند الاستلام فقط." },
-    ],
-    reserveSteps: [
-      { title: "اختر اليوم والوقت", text: "دوامنا يومياً من ٦ الصباح إلى ٢ الفجر، اختر الوقت اللي يناسبك." },
-      { title: "اختر مكانك", text: "حرّك نموذج المكان واضغط على الكنب أو الكرسي أو الطاولة التي تعجبك، والمحجوز يظهر معطّلاً." },
-      { title: "تأكيد الإدارة", text: "يوصلك رقم حجزك، والإدارة تأكده وتتابع حالته من نفس الصفحة." },
     ],
     menuTitle: "اطلب من Welo",
     menuSub: "المنيو كاملاً بأسعاره الرسمية وصور واضحة لكل منتج، أضف ما يعجبك لسلّتك. الدفع عند الاستلام فقط.",
@@ -135,18 +125,7 @@ const STR = {
     orderDoneTitle: "وصل طلبك يا هلا",
     orderDone: (code: string, total: string) => `رقم طلبك ${code} وإجماليه ${total}، والدفع عند الاستلام فقط. طلبك وصل للإدارة وحالته تحت تتحدث لحظياً — القبول ووقت التحضير والجاهزية تظهر لك هنا.`,
     confirmWhatsappOrder: "أكّد طلبك واتساب", newOrder: "طلب جديد",
-    reserveTitle: "احجز طاولتك",
-    reserveSub: "استكشف نموذج المكان الهندسي واختر جلستك بنفسك — كنب أو كرسي أو طاولة — ودوامنا يومياً من ٦ الصباح إلى ٢ الفجر.",
     date: "التاريخ", time: "الوقت", guests: "عدد الضيوف",
-    chooseTable: "اختر طاولتك", table: "طاولة", booked: "محجوزة",
-    reserveNotesPh: "طاولة جنب الشباك، مناسبة خاصة…",
-    confirmReserve: "تأكيد حجز الطاولة", reserving: "نحجز طاولتك…",
-    errReserveName: "اكتب اسمك لحجز الطاولة", errDate: "اختر تاريخ الحجز",
-    errReserve: "تعذّر إتمام الحجز",
-    reserveDoneTitle: "وصل طلب حجزك",
-    reserveDone: (code: string, table: number, guests: number, date: string, time: string) =>
-      `رقم الحجز ${code} — طاولة ${table}، ${guests} ${guests === 1 ? "ضيف" : "ضيوف"}، يوم ${date} الساعة ${time}. طلبك وصل للإدارة وحالتك تحت تتحدث لحظياً: إذا تأكد الحجز بيظهر لك هنا، واحفظ الرقم واذكره عند وصولك.`,
-    confirmWhatsappReserve: "أكّد حجزك واتساب", anotherReserve: "حجز آخر",
     filmLabel: "فيلم Welo — نرحّب فيك من ٦ الصباح",
     playFilm: "تشغيل فيلم Welo", soundOn: "تشغيل صوت الفيلم", soundOff: "كتم صوت الفيلم",
     langToggle: "English",
@@ -160,12 +139,12 @@ const STR = {
     sheetNote: "صورة واضحة للمنتج كما يصلك قبل ما تطلب.",
   },
   en: {
-    home: "Home", order: "Order", reserve: "Book a table", call: "Call", contact: "Contact",
+    home: "Home", order: "Order", call: "Call", contact: "Contact",
     scrollHint: "Scroll and discover Welo", featuredKicker: "Welo picks", featuredTitle: "Our signature products",
     filmTitle: "The Welo film", filmSub: "We welcome you from 6 AM — see the café atmosphere yourself.",
     heroTitle: "Welo", heroSlogan1: "A place that begins with welcome,", heroSlogan2: "and continues with love",
     heroText: "Specialty coffee and desserts made in our own kitchen, in Qurtuba district, Buraidah. We used to say goodbye at 2 AM — now we welcome you from 6 AM. Your morning starts with a welcome, and your white Welo cup arrives on a red tray with sunflowers.",
-    orderNow: "Order now", reserveYours: "Book your table",
+    orderNow: "Order now", dineInCta: "Order dine-in & pick your seat",
     chipHours: "Daily 6 AM – 2 AM", chipPlace: "Qurtuba, Buraidah",
     chipRating: "3.9 from 161 reviews", chipTables: "Pick your spot on the model",
     from6am: "From 6 AM", qurtuba: "Qurtuba",
@@ -178,9 +157,8 @@ const STR = {
     cupTitle: "The white Welo cup", cupSub: "Your coffee, served in it on the red tray",
     seeMenu: "See the full menu & order", completeOrder: (n: number) => `Complete your order — ${n} in your basket`,
     howOrder: "How to order from Welo", startOrder: "Start your order",
-    howReserve: "And how to book a table",
     visitTitle: "Visit us in Qurtuba",
-    visitText: "Welo is in Qurtuba district, Buraidah, near the ring road. Book your table here, order for pickup, or message us on WhatsApp and we'll prepare your order.",
+    visitText: "Welo is in Qurtuba district, Buraidah, near the ring road. Order dine-in and pick your seat with your order, order takeaway for pickup, or message us on WhatsApp and we'll prepare your order.",
     maps: "Location on the map", whatsapp: "WhatsApp",
     contactTitle: "Our links", contactSub: "Follow Welo and reach us wherever suits you",
     instagram: "Instagram", tiktok: "TikTok", location: "Location", loyalty: "Loyalty program",
@@ -191,11 +169,6 @@ const STR = {
       { title: "Pick from the menu", text: "Browse drinks and desserts with prices, and see a clear photo of each product before you choose." },
       { title: "Add your details", text: "Your name and mobile number, and choose takeaway or dine-in — dine-in lets you pick your seat on the model with your order." },
       { title: "Send & collect", text: "You get your order number right away. Payment on pickup only." },
-    ],
-    reserveSteps: [
-      { title: "Pick day & time", text: "We're open daily from 6 AM to 2 AM — choose the time that suits you." },
-      { title: "Pick your table", text: "Explore the place model, tap the sofa, chair or table you like, and choose your guests; booked spots appear disabled." },
-      { title: "Team confirmation", text: "You get your booking number, and our team confirms it — follow the status on this page." },
     ],
     menuTitle: "Order from Welo",
     menuSub: "The full menu at official prices — a clear photo for every product. Add what you like; payment on pickup only.",
@@ -222,18 +195,7 @@ const STR = {
     orderDoneTitle: "Your order is in — welcome",
     orderDone: (code: string, total: string) => `Your order number is ${code}, total ${total}, payment on pickup only. Your order reached our team and its status updates live below — acceptance, prep time and readiness appear here.`,
     confirmWhatsappOrder: "Confirm on WhatsApp", newOrder: "New order",
-    reserveTitle: "Book your table",
-    reserveSub: "Explore the architectural model and pick your seat — sofa, chair or table. Open daily 6 AM to 2 AM.",
     date: "Date", time: "Time", guests: "Guests",
-    chooseTable: "Choose your table", table: "Table", booked: "Booked",
-    reserveNotesPh: "Window table, special occasion…",
-    confirmReserve: "Confirm table booking", reserving: "Booking your table…",
-    errReserveName: "Write your name to book a table", errDate: "Choose the booking date",
-    errReserve: "Could not complete the booking",
-    reserveDoneTitle: "Your booking request is in",
-    reserveDone: (code: string, table: number, guests: number, date: string, time: string) =>
-      `Booking number ${code} — table ${table}, ${guests} ${guests === 1 ? "guest" : "guests"}, on ${date} at ${time}. Your request reached our team and its status updates live below — confirmation will appear here. Keep the number for your arrival.`,
-    confirmWhatsappReserve: "Confirm on WhatsApp", anotherReserve: "Another booking",
     filmLabel: "Welo film — we welcome you from 6 AM",
     playFilm: "Play the Welo film", soundOn: "Turn film sound on", soundOff: "Mute the film",
     langToggle: "عربي",
@@ -305,14 +267,6 @@ const TIME_SLOTS: string[] = (() => {
   slots.push("00:00", "00:30", "01:00", "01:30");
   return slots;
 })();
-
-function todayLocal(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
 
 function riyadhToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
@@ -760,7 +714,6 @@ export function App() {
   const tabs: { key: View; label: string; icon: ReactNode }[] = [
     { key: "home", label: t.home, icon: <Home size={20} /> },
     { key: "menu", label: t.order, icon: <Coffee size={20} /> },
-    { key: "reserve", label: t.reserve, icon: <CalendarCheck size={20} /> },
     { key: "contact", label: t.contact, icon: <MessageCircle size={20} /> },
   ];
 
@@ -835,13 +788,11 @@ export function App() {
             cart={cart}
             onAdd={addToCart}
             onOrder={() => setView("menu")}
-            onReserve={() => setView("reserve")}
           />
         )}
         {view === "menu" && (
           <MenuView lang={lang} menu={menu} loading={home.isPending} cart={cart} setCart={setCart} />
         )}
-        {view === "reserve" && <ReserveView lang={lang} />}
         {view === "contact" && <ContactView lang={lang} />}
         </div>
       </main>
@@ -913,7 +864,7 @@ function AddButton({
 /* ------------------------------------------------------------------ */
 /*  تجربة السكرول: اسم Welo ضخم خلف الكوب، وقهوة تُسكب أثناء التمرير */
 /*  بحركة ناعمة جداً (تنعيم بالقصور)، ثم منتج مميز واحد في كل قسم.   */
-/*  كل شيء له صفحته: الرئيسية للتجربة، والطلب والحجز والتواصل صفحات  */
+/*  كل شيء له صفحته: الرئيسية للتجربة، والطلب والتواصل صفحات  */
 /*  مستقلة بلا عناصر متداخلة.                                        */
 /* ------------------------------------------------------------------ */
 
@@ -1404,7 +1355,6 @@ function HomeView({
   cart,
   onAdd,
   onOrder,
-  onReserve,
 }: {
   lang: Lang;
   menu: MenuItem[];
@@ -1412,7 +1362,6 @@ function HomeView({
   cart: Cart;
   onAdd: (item: MenuItem) => void;
   onOrder: () => void;
-  onReserve: () => void;
 }) {
   const t = STR[lang];
   const available = menu.filter((item) => item.available);
@@ -1453,10 +1402,10 @@ function HomeView({
             </button>
             <button
               type="button"
-              onClick={onReserve}
+              onClick={onOrder}
               className="rounded-full border-2 border-[var(--accent)] px-8 py-4 text-lg font-bold text-[var(--accent)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[var(--surface-2)] active:scale-95"
             >
-              {t.reserveYours}
+              {t.dineInCta}
             </button>
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-2.5 text-sm font-medium text-[var(--dim)]">
@@ -1632,45 +1581,6 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
                 ? "بانتظار قبول الإدارة…"
                 : "Waiting for our team to accept…"}
       </p>
-    </div>
-  );
-}
-
-/** تتبع حي لحالة الحجز: تأكيد الإدارة أو الرفض وسببه. */
-function ReservationTracking({ code, lang }: { code: string; lang: Lang }) {
-  const status = useQuery({
-    queryKey: ["reservationStatus", code],
-    queryFn: () => api.reservationStatus({ code }),
-    refetchInterval: 5000,
-  });
-  const data = status.data;
-  if (!data?.found) return null;
-  if (data.status === "rejected" || data.status === "cancelled") {
-    return (
-      <div className="mx-auto mt-6 max-w-md rounded-3xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
-        <p className="font-bold">
-          {lang === "ar" ? "نعتذر، تعذّر تأكيد الحجز" : "Sorry, we could not confirm this booking"}
-        </p>
-        {data.rejectReason ? <p className="mt-1 leading-7">{data.rejectReason}</p> : null}
-      </div>
-    );
-  }
-  const confirmed = data.status === "confirmed" || data.status === "seated" || data.status === "completed";
-  return (
-    <div
-      className={`mx-auto mt-6 max-w-md rounded-3xl border p-5 font-bold ${
-        confirmed
-          ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-          : "border-[var(--border)] bg-[var(--surface)]"
-      }`}
-    >
-      {confirmed
-        ? lang === "ar"
-          ? `تم تأكيد حجزك — ${data.spotLabel || `طاولة ${data.tableNo ?? ""}`} يوم ${data.date} الساعة ${timeLabel(data.time, lang)}`
-          : `Booking confirmed — ${data.spotLabel || `table ${data.tableNo ?? ""}`} on ${data.date} at ${timeLabel(data.time, lang)}`
-        : lang === "ar"
-          ? "بانتظار تأكيد الإدارة…"
-          : "Waiting for our team to confirm…"}
     </div>
   );
 }
@@ -2422,351 +2332,6 @@ function ProductSheet({
     </div>
   );
 }
-
-function ReserveView({ lang }: { lang: Lang }) {
-  const t = STR[lang];
-  const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [date, setDate] = useState(todayLocal());
-  const [time, setTime] = useState("20:00");
-  const [guests, setGuests] = useState(2);
-  const [tableNo, setTableNo] = useState(1);
-  const [selectedSpot, setSelectedSpot] = useState<PlanSpot | null>(null);
-  const [notes, setNotes] = useState("");
-  const [error, setError] = useState("");
-  const [doneCode, setDoneCode] = useState<string | null>(null);
-
-  const bookedQuery = useQuery({
-    queryKey: ["bookedTables", date, time],
-    queryFn: () => api.getBookedTables({ date, time }),
-  });
-  const booked = bookedQuery.data?.booked ?? [];
-  const spotsQuery = useQuery({
-    queryKey: ["spots", date, time],
-    queryFn: () => api.getSpots({ date, time }),
-    refetchInterval: 15000,
-  });
-  const spots = spotsQuery.data?.spots ?? [];
-  const activeSpots = spots.filter((spot) => spot.active);
-  useEffect(() => {
-    if (activeSpots.length === 0) return;
-    const current = selectedSpot ? activeSpots.find((spot) => spot.id === selectedSpot.id) : undefined;
-    if (!current || current.booked) {
-      const free = activeSpots.find((spot) => !spot.booked);
-      if (free) setSelectedSpot(free);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spotsQuery.data]);
-  useEffect(() => {
-    if (booked.includes(tableNo)) {
-      const free = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((n) => !booked.includes(n));
-      if (free) setTableNo(free);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookedQuery.data]);
-
-  const reserve = useMutation({
-    mutationFn: () =>
-      api.createReservation({
-        customerName: name.trim(),
-        phone: phone.trim(),
-        date,
-        time,
-        guests,
-        tableNo: activeSpots.length > 0 ? undefined : tableNo,
-        spotId: activeSpots.length > 0 ? selectedSpot?.id : undefined,
-        notes: notes.trim(),
-      }),
-    onSuccess: (result) => {
-      setDoneCode(result.code);
-      setError("");
-      void queryClient.invalidateQueries({ queryKey: ["home"] });
-    },
-    onError: (err) => setError(lang === "ar" && err instanceof Error ? err.message : t.errReserve),
-  });
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return setError(t.errReserveName);
-    if (phone.trim().length < 9) return setError(t.errPhone);
-    if (!date) return setError(t.errDate);
-    if (activeSpots.length > 0 && !selectedSpot) {
-      return setError(lang === "ar" ? "اختر مكانك من نموذج المكان أولاً" : "Choose your spot on the model first");
-    }
-    setError("");
-    reserve.mutate();
-  }
-
-  if (doneCode) {
-    return (
-      <section className="mx-auto max-w-lg py-14 text-center">
-        <CalendarCheck size={48} className="mx-auto text-[var(--accent)]" />
-        <h2 className="font-display mt-4 text-4xl font-bold">{t.reserveDoneTitle}</h2>
-        <p className="mt-3 leading-7 text-[var(--dim)]">
-          {selectedSpot
-            ? lang === "ar"
-              ? `رقم الحجز ${doneCode} — ${selectedSpot.label}، ${guests} ${guests === 1 ? "ضيف" : "ضيوف"}، يوم ${date} الساعة ${timeLabel(time, lang)}. طلبك وصل للإدارة وحالتك تحت تتحدث لحظياً، واحفظ الرقم واذكره عند وصولك.`
-              : `Booking ${doneCode} — ${selectedSpot.label}, ${guests} guests, on ${date} at ${timeLabel(time, lang)}. Your request reached the team; live status is below.`
-            : t.reserveDone(doneCode, tableNo, guests, date, timeLabel(time, lang))}
-        </p>
-        <ReservationTracking code={doneCode} lang={lang} />
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <a
-            href={WHATSAPP}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--on-accent)]"
-          >
-            <MessageCircle size={18} /> {t.confirmWhatsappReserve}
-          </a>
-          <button
-            type="button"
-            onClick={() => setDoneCode(null)}
-            className="rounded-full border border-[var(--border)] px-6 py-3 font-semibold"
-          >
-            {t.anotherReserve}
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="mx-auto max-w-4xl py-8">
-      <div className="relative -mx-4 overflow-hidden px-4 py-12 text-[#f7f1e3] sm:mx-0 sm:rounded-[2rem]">
-        <img src={bgReserve} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_58%]" />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#14100d]/70 via-[#14100d]/55 to-[#14100d]/84" />
-        <div className="relative">
-          <h2 className="font-display text-4xl font-bold sm:text-5xl">{t.reserveTitle}</h2>
-          <p className="mt-2 max-w-xl leading-7 text-[#f3e9d2]">{t.reserveSub}</p>
-        </div>
-      </div>
-      <div className="mt-4">
-        <Steps items={t.reserveSteps} />
-      </div>
-
-      <form
-        onSubmit={submit}
-        className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5"
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.name}>
-            <input
-              maxLength={60} required
-              aria-label={t.name}
-              className={inputCls}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t.namePh}
-            />
-          </Field>
-          <Field label={t.phone}>
-            <input
-              maxLength={15} required
-              aria-label={t.phone}
-              className={inputCls}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="05xxxxxxxx"
-              inputMode="tel"
-              dir="ltr"
-            />
-          </Field>
-          <Field label={t.date}>
-            <input
-              aria-label={t.date}
-              type="date"
-              className={inputCls}
-              value={date}
-              min={todayLocal()}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </Field>
-          <Field label={t.time}>
-            <select
-              aria-label={t.time}
-              className={inputCls}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            >
-              {TIME_SLOTS.map((slot) => (
-                <option key={slot} value={slot}>
-                  {timeLabel(slot, lang)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div>
-            <span className={labelCls}>{t.guests}</span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                aria-label="−"
-                onClick={() => setGuests(Math.max(1, guests - 1))}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)]"
-              >
-                <Minus size={18} />
-              </button>
-              <span aria-label={t.guests} className="min-w-8 text-center text-lg font-bold">
-                {guests}
-              </span>
-              <button
-                type="button"
-                aria-label="+"
-                onClick={() => setGuests(Math.min(20, guests + 1))}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
-              >
-                <Plus size={18} />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <fieldset className="mt-6">
-          <legend className={labelCls}>
-            {lang === "ar" ? "اختر مكانك من نموذج المكان" : "Choose your spot on the model"}
-          </legend>
-          {activeSpots.length > 0 ? (
-            <>
-              <FloorPlan
-                spots={activeSpots}
-                selectedId={selectedSpot?.id ?? null}
-                lang={lang}
-                onSelect={(spot) => {
-                  setSelectedSpot(spot);
-                  setGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
-                  setError("");
-                }}
-              />
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold text-[var(--dim)]">
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-3 w-3 rounded-full bg-[#4d7c0f] ring-2 ring-white" />
-                  {lang === "ar" ? "متاح" : "Available"}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-3 w-3 rounded-full bg-[#b91c1c] ring-2 ring-white" />
-                  {lang === "ar" ? "محجوز في هذا الوقت" : "Booked at this time"}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-3 w-3 rounded-full bg-[#d97706] ring-2 ring-white" />
-                  {lang === "ar" ? "اختيارك" : "Your choice"}
-                </span>
-                <span>{lang === "ar" ? "الجلسات الخارجية مفتوحة للجميع دون حجز" : "Outdoor seating is open to everyone, no booking"}</span>
-                {selectedSpot ? (
-                  <span className="ms-auto rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-bold text-[var(--on-accent)]">
-                    {selectedSpot.label} · {lang === "ar" ? `يسع ${selectedSpot.capacity}` : `seats ${selectedSpot.capacity}`}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label={lang === "ar" ? "أماكن الحجز" : "Reservable spots"}>
-                {activeSpots.map((spot) => {
-                  const selected = selectedSpot?.id === spot.id;
-                  return (
-                    <button
-                      key={spot.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={`${spot.label}${spot.booked ? (lang === "ar" ? " — محجوز" : " — booked") : ""}`}
-                      disabled={spot.booked}
-                      onClick={() => setSelectedSpot(spot)}
-                      className={`rounded-full border-2 px-3.5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 ${
-                        selected
-                          ? "animate-pop border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] shadow"
-                          : spot.booked
-                            ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] text-[var(--dim)] line-through opacity-60"
-                            : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-                      }`}
-                    >
-                      {spot.label} · {lang === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-5 grid grid-cols-3 gap-2.5">
-                {[
-                  { src: placeBench, alt: lang === "ar" ? "البنش الأسود الطويل والمقاعد الدائرية في Welo" : "The long black bench and round stools at Welo" },
-                  { src: placeBack, alt: lang === "ar" ? "الكنب الكريمي والكراسي الزيتونية في Welo" : "Cream sofa and olive chairs at Welo" },
-                  { src: placeWindow, alt: lang === "ar" ? "كراسي بار النافذة والواجهة الزجاجية في Welo" : "Window bar chairs and glass facade at Welo" },
-                ].map((photo) => (
-                  <img
-                    key={photo.alt}
-                    src={photo.src}
-                    alt={photo.alt}
-                    loading="lazy"
-                    className="aspect-[3/4] w-full rounded-2xl object-cover shadow"
-                  />
-                ))}
-              </div>
-              <p className="mt-2 text-center text-[13px] text-[var(--dim)]">
-                {lang === "ar" ? "صور حقيقية من المكان — النموذج مستنتج منها" : "Real photos of the place — the model is drawn from them"}
-              </p>
-            </>
-          ) : (
-            <div className="grid grid-cols-5 gap-2.5" role="radiogroup" aria-label={t.chooseTable}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                const isBooked = booked.includes(n);
-                const selected = tableNo === n;
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={`${t.table} ${n}${isBooked ? ` — ${t.booked}` : ""}`}
-                    disabled={isBooked}
-                    onClick={() => setTableNo(n)}
-                    className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-2 py-3 font-bold transition-all duration-300 active:scale-90 ${
-                      selected
-                        ? "animate-pop scale-[1.05] border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] shadow-lg"
-                        : isBooked
-                          ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-2)] text-[var(--dim)] line-through opacity-60"
-                          : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--accent)] hover:shadow"
-                    }`}
-                  >
-                    <span className="text-sm">{t.table} {n}</span>
-                    {isBooked ? <span className="text-[11px] font-medium no-underline">{t.booked}</span> : null}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </fieldset>
-        <div className="mt-4">
-          <Field label={t.notes}>
-            <input
-              maxLength={300}
-              aria-label={t.notes}
-              className={inputCls}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t.reserveNotesPh}
-            />
-          </Field>
-        </div>
-
-        {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
-            {error}
-          </p>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={reserve.isPending}
-          className="btn-sheen mt-5 w-full rounded-full bg-[var(--accent)] px-6 py-3.5 font-bold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] disabled:opacity-60"
-        >
-          {reserve.isPending ? t.reserving : t.confirmReserve}
-        </button>
-      </form>
-    </section>
-  );
-}
-
 
 /** صفحة التواصل المستقلة: زيارتنا، فيلم ويلو، وروابط تواصلنا. */
 function ContactView({ lang }: { lang: Lang }) {
