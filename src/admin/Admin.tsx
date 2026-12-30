@@ -1,0 +1,1501 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bell, BellOff, CalendarCheck, Check, ChefHat, ClipboardList, Coffee,
+  LogOut, PackageCheck, Phone, Plus, Search, ShieldCheck, Trash2,
+  Users, Volume2, X,
+} from "lucide-react";
+import { api } from "../shared/adminApi";
+import type { Dashboard } from "../shared/types";
+import bgEntrance from "../shared/assets/bg-entrance.jpg";
+
+type Order = Dashboard["orders"][number];
+type Reservation = Dashboard["reservations"][number];
+type MenuItem = Dashboard["menu"][number];
+type Role = "manager" | "supervisor" | "employee";
+
+const ROLE_AR: Record<Role, string> = {
+  manager: "مدير",
+  supervisor: "مشرف",
+  employee: "موظف",
+};
+const ORDER_STATUS_AR: Record<Order["status"], string> = {
+  new: "جديد", accepted: "مقبول", preparing: "قيد التحضير", ready: "جاهز للاستلام",
+  completed: "مكتمل", rejected: "مرفوض", cancelled: "ملغي",
+};
+const ORDER_STATUS_STYLE: Record<Order["status"], string> = {
+  new: "bg-[#c21440] text-white",
+  accepted: "bg-sky-600 text-white",
+  preparing: "bg-amber-500 text-[#241a05]",
+  ready: "bg-emerald-600 text-white",
+  completed: "bg-[var(--surface-2)] text-[var(--dim)]",
+  rejected: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  cancelled: "bg-[var(--surface-2)] text-[var(--dim)] line-through",
+};
+const RES_STATUS_AR: Record<Reservation["status"], string> = {
+  pending: "بانتظار التأكيد", confirmed: "مؤكد", seated: "حضر", completed: "انتهى",
+  rejected: "مرفوض", cancelled: "ملغي",
+};
+const RES_STATUS_STYLE: Record<Reservation["status"], string> = {
+  pending: "bg-[#c21440] text-white",
+  confirmed: "bg-emerald-600 text-white",
+  seated: "bg-sky-600 text-white",
+  completed: "bg-[var(--surface-2)] text-[var(--dim)]",
+  rejected: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  cancelled: "bg-[var(--surface-2)] text-[var(--dim)] line-through",
+};
+
+function sar(halalas: number): string {
+  const v = halalas / 100;
+  return `${Number.isInteger(v) ? v : v.toFixed(2)} ر.س`;
+}
+function timeLabel(slot: string): string {
+  const [hRaw = "0", m = "00"] = slot.split(":");
+  const h = Number(hRaw);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? "صباحاً" : "مساءً"}`;
+}
+function elapsed(iso: string, now: number): string {
+  const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "الآن";
+  if (mins < 60) return `قبل ${mins} د`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `قبل ${hours} س ${mins % 60} د`;
+  return new Date(iso).toLocaleDateString("ar-SA", { day: "numeric", month: "short" });
+}
+function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" });
+}
+const TIME_SLOTS: string[] = (() => {
+  const slots: string[] = [];
+  for (let h = 6; h <= 23; h++) {
+    slots.push(`${String(h).padStart(2, "0")}:00`, `${String(h).padStart(2, "0")}:30`);
+  }
+  slots.push("00:00", "00:30", "01:00", "01:30");
+  return slots;
+})();
+
+const inputCls =
+  "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+const btnPrimary =
+  "btn-sheen flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)] shadow transition-all duration-300 hover:-translate-y-0.5 active:scale-95 disabled:opacity-50";
+const btnGhost =
+  "flex items-center justify-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2.5 font-semibold transition-all duration-300 hover:border-[var(--accent)] active:scale-95 disabled:opacity-50";
+const btnDanger =
+  "flex items-center justify-center gap-1.5 rounded-full border border-red-300 px-4 py-2.5 font-semibold text-red-700 transition-all duration-300 hover:bg-red-600 hover:text-white active:scale-95 disabled:opacity-50 dark:border-red-800 dark:text-red-300";
+
+function beep() {
+  try {
+    const Ctx = window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const notes = [880, 1174.66, 880];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + i * 0.22 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.22 + 0.2);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.22);
+      osc.stop(ctx.currentTime + i * 0.22 + 0.22);
+    });
+  } catch {
+    /* الصوت اختياري */
+  }
+}
+
+export function AdminView() {
+  const queryClient = useQueryClient();
+  // الجلسة يديرها Firebase Auth؛ token هنا مجرد علامة «مسجّل دخوله»
+  const [token, setToken] = useState<string | undefined>(undefined);
+  const [authReady, setAuthReady] = useState(false);
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [dashError, setDashError] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [bootName, setBootName] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [tab, setTab] = useState<"orders" | "reservations" | "menu" | "reports" | "staff" | "audit">("orders");
+  const [sound, setSound] = useState(true);
+  const [alert, setAlert] = useState("");
+  const [now, setNow] = useState(Date.now());
+  const seenRef = useRef<{ orders: Set<string>; reservations: Set<string>; ready: boolean }>({
+    orders: new Set(), reservations: new Set(), ready: false,
+  });
+
+  useEffect(() => api.onAuthChange((signedIn) => {
+    setToken(signedIn ? "firebase" : undefined);
+    setAuthReady(true);
+    if (!signedIn) setData(null);
+  }), []);
+
+  const authInfo = useQuery({
+    queryKey: ["admin-auth-info"],
+    queryFn: () => api.adminAuthInfo(),
+    enabled: authReady && !token,
+    retry: false,
+  });
+
+  // بث لحظي من Firestore: أي طلب أو حجز جديد يظهر فوراً دون تحديث
+  useEffect(() => {
+    if (!token) return;
+    setDashError("");
+    return api.subscribeDashboard(
+      (next) => setData(next),
+      (err) => setDashError(err.message),
+    );
+  }, [token]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    const seen = seenRef.current;
+    if (!seen.ready) {
+      data.orders.forEach((o) => seen.orders.add(o.code));
+      data.reservations.forEach((r) => seen.reservations.add(r.code));
+      seen.ready = true;
+      return;
+    }
+    const freshOrders = data.orders.filter((o) => !seen.orders.has(o.code) && o.status === "new");
+    const freshReservations = data.reservations.filter(
+      (r) => !seen.reservations.has(r.code) && r.status === "pending",
+    );
+    if (freshOrders.length > 0 || freshReservations.length > 0) {
+      const parts: string[] = [];
+      if (freshOrders.length > 0) parts.push(`طلب جديد ${freshOrders[0]?.code ?? ""}`);
+      if (freshReservations.length > 0) parts.push(`حجز جديد ${freshReservations[0]?.code ?? ""}`);
+      setAlert(parts.join(" · "));
+      if (sound) beep();
+      window.setTimeout(() => setAlert(""), 12000);
+    }
+    data.orders.forEach((o) => seen.orders.add(o.code));
+    data.reservations.forEach((r) => seen.reservations.add(r.code));
+  }, [data, sound]);
+
+  const onLoggedIn = () => {
+    setToken("firebase");
+    setPassword("");
+    setLoginError("");
+    beep();
+  };
+  const login = useMutation({
+    mutationFn: () => api.adminLogin({ username: username.trim().toLowerCase(), password }),
+    onSuccess: onLoggedIn,
+    onError: (err) => setLoginError(err instanceof Error ? err.message : "تعذّر تسجيل الدخول"),
+  });
+  const bootstrap = useMutation({
+    mutationFn: () =>
+      api.adminBootstrap({ name: bootName.trim(), username: username.trim().toLowerCase(), password }),
+    onSuccess: onLoggedIn,
+    onError: (err) => setLoginError(err instanceof Error ? err.message : "تعذّر إنشاء حساب المدير"),
+  });
+
+  const logout = async () => {
+    try {
+      await api.adminLogout();
+    } catch { /* ignore */ }
+    setToken(undefined);
+    setData(null);
+    seenRef.current.ready = false;
+    queryClient.removeQueries({ queryKey: ["admin"] });
+  };
+
+  if (!authReady) {
+    return <p className="py-20 text-center text-[var(--dim)]">نجهّز موقع الإدارة…</p>;
+  }
+
+  if (!token) {
+    const needsBootstrap = authInfo.data && !authInfo.data.initialized;
+    const canBootstrap = Boolean(needsBootstrap);
+    return (
+      <section dir="rtl" className="relative overflow-hidden">
+        <img src={bgEntrance} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <div aria-hidden className="absolute inset-0 bg-[#14100d]/80" />
+        <div className="relative mx-auto flex min-h-[100svh] max-w-md flex-col items-center justify-center px-5 py-16 text-center text-[#f7f1e3]">
+          <span dir="ltr" className="font-brand text-6xl text-white drop-shadow-lg">Welo</span>
+          <p className="mt-3 flex items-center gap-2 font-semibold text-[#f0c75e]">
+            <ShieldCheck size={19} /> موقع الإدارة — للفريق فقط
+          </p>
+          <p className="mt-2 leading-7 text-[#f3e9d2]">
+            {canBootstrap
+              ? "أول مرة هنا: أنشئ حساب المدير باسم مستخدم وكلمة مرور، ثم أنشئ حسابات الموظفين والمشرفين من الداخل."
+              : "سجّل دخولك باسم المستخدم وكلمة المرور الخاصة بك — كل موظف ومشرف ومدير له حسابه، وكل إجراء يُسجَّل باسمه."}
+          </p>
+          <form
+            className="mt-8 w-full rounded-[2rem] bg-[#fffaf0] p-6 text-start text-[var(--text)] shadow-2xl"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              if (username.trim().length < 3) { setLoginError("اكتب اسم المستخدم"); return; }
+              if (password.length < (canBootstrap ? 8 : 1)) { setLoginError("كلمة المرور ٨ أحرف على الأقل"); return; }
+              if (canBootstrap && bootName.trim().length < 1) { setLoginError("اكتب اسم المدير"); return; }
+              if (canBootstrap) bootstrap.mutate(); else login.mutate();
+            }}
+          >
+            {canBootstrap ? (
+              <>
+                <label className="mb-2 block text-sm font-bold" htmlFor="admin-boot-name">اسم المدير</label>
+                <input
+                  maxLength={60} required
+                  id="admin-boot-name"
+                  aria-label="اسم المدير"
+                  className={inputCls}
+                  value={bootName}
+                  onChange={(e) => setBootName(e.target.value)}
+                  autoComplete="name"
+                  placeholder="مثال: عبدالله"
+                />
+              </>
+            ) : null}
+            <label className="mb-2 mt-4 block text-sm font-bold" htmlFor="admin-username">اسم المستخدم</label>
+            <input
+              id="admin-username"
+              aria-label="اسم المستخدم"
+              className={`${inputCls} text-left`}
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/\s/g, "").slice(0, 32))}
+              autoComplete="username"
+              placeholder="username"
+              dir="ltr"
+            />
+            <label className="mb-2 mt-4 block text-sm font-bold" htmlFor="admin-password">كلمة المرور</label>
+            <input
+              maxLength={72}
+              id="admin-password"
+              aria-label="كلمة المرور"
+              type="password"
+              className={`${inputCls} text-left`}
+              value={password}
+              onChange={(e) => setPassword(e.target.value.slice(0, 72))}
+              autoComplete={canBootstrap ? "new-password" : "current-password"}
+              placeholder="••••••••"
+              dir="ltr"
+            />
+            {loginError ? (
+              <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{loginError}</p>
+            ) : null}
+            <button type="submit" disabled={login.isPending || bootstrap.isPending} className={`${btnPrimary} mt-5 w-full py-3.5 text-lg`}>
+              {login.isPending || bootstrap.isPending ? "نتحقق…" : canBootstrap ? "إنشاء حساب المدير والدخول" : "دخول الإدارة"}
+            </button>
+            {canBootstrap ? (
+              <p className="mt-4 text-sm leading-6 text-[var(--dim)]">
+                تنبيه: أنشئ حساب المدير الآن فوراً قبل مشاركة رابط الإدارة مع أي أحد،
+                فأول حساب يُنشأ هنا يصبح المدير ويُقفل الإنشاء بعدها.
+              </p>
+            ) : null}
+          </form>
+        </div>
+      </section>
+    );
+  }
+
+  if (!data && !dashError) {
+    return <p className="py-20 text-center text-[var(--dim)]">نجهّز لوحة الإدارة…</p>;
+  }
+  if (!data) {
+    return (
+      <section className="mx-auto max-w-md py-20 text-center">
+        <p className="text-lg font-bold">انتهت الجلسة أو تعذّر التحميل</p>
+        <p className="mt-2 text-[var(--dim)]">{dashError || "سجّل دخولك باسم المستخدم وكلمة المرور من جديد."}</p>
+        <button type="button" onClick={() => void logout()} className={`${btnPrimary} mt-6 mx-auto`}>
+          تسجيل الدخول
+        </button>
+      </section>
+    );
+  }
+
+  const actor = data.actor;
+  const tabs: { key: typeof tab; label: string; badge?: number }[] = [
+    { key: "orders", label: "إدارة الطلبات", badge: data.stats.newOrders },
+    { key: "reservations", label: "الطاولات والحجوزات", badge: data.stats.pendingReservations },
+    { key: "menu", label: "المنيو" },
+    { key: "reports", label: "التقارير" },
+    ...(actor.role === "manager" ? [{ key: "staff" as const, label: "الموظفون" }] : []),
+    ...(actor.role !== "employee" ? [{ key: "audit" as const, label: "السجل" }] : []),
+  ];
+
+  return (
+    <section dir="rtl" className="mx-auto w-full max-w-6xl px-4 pb-10 pt-6 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-3xl font-bold sm:text-4xl">
+            إدارة <span dir="ltr" className="font-brand">Welo</span>
+          </h2>
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            {actor.name} · {ROLE_AR[actor.role]}
+            · تتحدث لحظياً من قاعدة البيانات
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={sound ? "كتم صوت التنبيه" : "تشغيل صوت التنبيه"}
+            aria-pressed={sound}
+            onClick={() => {
+              setSound(!sound);
+              if (!sound) beep();
+            }}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] transition active:scale-90"
+          >
+            {sound ? <Volume2 size={19} /> : <BellOff size={19} />}
+          </button>
+          <button type="button" onClick={() => void logout()} className={btnGhost}>
+            <LogOut size={17} /> خروج
+          </button>
+        </div>
+      </div>
+
+      {alert ? (
+        <button
+          type="button"
+          onClick={() => setAlert("")}
+          className="animate-alert-pulse mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#c21440] px-5 py-4 text-lg font-bold text-white shadow-xl"
+        >
+          <Bell size={22} className="animate-bounce" /> {alert} — اضغط للإخفاء
+        </button>
+      ) : null}
+
+      {/* تبويبات الإدارة أول ما يظهر بعد الدخول: «إدارة الطلبات» أولاً
+          وبارزاً بعدّاد الطلبات الجديدة، وتُفتح الإدارة عليه افتراضياً.
+          شبكة ثابتة حتى تظهر كل التبويبات على الجوال والآيباد دون قص. */}
+      <nav aria-label="أقسام الإدارة" className="mt-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-current={tab === item.key ? "page" : undefined}
+              aria-label={item.key === "orders" ? `إدارة الطلبات، ${item.badge ?? 0} طلب جديد` : item.label}
+              onClick={() => setTab(item.key)}
+              className={`relative flex min-h-12 items-center justify-center gap-2 rounded-2xl px-3 py-3 font-bold transition-all duration-300 active:scale-95 ${
+                item.key === "orders" ? "col-span-2 text-base sm:col-span-1 xl:text-base" : "text-sm sm:text-base"
+              } ${
+                tab === item.key
+                  ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-md ring-2 ring-[var(--accent)]/40"
+                  : "border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+              }`}
+            >
+              {item.key === "orders" ? <ClipboardList size={20} aria-hidden /> : null}
+              {item.key === "reservations" ? <CalendarCheck size={19} aria-hidden /> : null}
+              <span>{item.label}</span>
+              {item.key === "orders" ? (
+                <span
+                  aria-hidden
+                  className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
+                    (item.badge ?? 0) > 0
+                      ? "animate-alert-pulse bg-[#c21440] text-white"
+                      : tab === item.key
+                        ? "bg-black/20 text-[var(--on-accent)]"
+                        : "bg-[var(--surface-2)] text-[var(--dim)]"
+                  }`}
+                >
+                  {item.badge ?? 0} جديد
+                </span>
+              ) : item.badge ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[#c21440] px-1.5 text-xs font-bold text-white">
+                  {item.badge}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "طلبات اليوم", value: String(data.stats.todayOrders), icon: <ClipboardList size={20} /> },
+          { label: "مبيعات اليوم (جاهز + مكتمل)", value: sar(data.stats.todaySalesHalalas), icon: <Coffee size={20} /> },
+          { label: "متوسط الطلب", value: sar(data.stats.todayAvgHalalas), icon: <PackageCheck size={20} /> },
+          { label: "بانتظار الإجراء", value: `${data.stats.newOrders} طلب · ${data.stats.pendingReservations} حجز`, icon: <Bell size={20} /> },
+        ].map((card) => (
+          <div key={card.label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--accent)]">
+              {card.icon}
+            </span>
+            <p className="mt-3 text-xl font-bold">{card.value}</p>
+            <p className="text-sm text-[var(--dim)]">{card.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {actor.role === "manager" && (data.menu.length === 0 || data.spots.length === 0) ? (
+        <SeedBanner menuCount={data.menu.length} spotsCount={data.spots.length} />
+      ) : null}
+
+      {tab === "orders" ? <OrdersTab data={data} token={token} now={now} /> : null}
+      {tab === "reservations" ? <ReservationsTab data={data} token={token} now={now} role={actor.role} /> : null}
+      {tab === "menu" ? <MenuTab data={data} token={token} /> : null}
+      {tab === "reports" ? <ReportsTab data={data} /> : null}
+      {tab === "staff" && actor.role === "manager" ? <StaffTab data={data} token={token} /> : null}
+      {tab === "audit" && actor.role !== "employee" ? <AuditTab data={data} /> : null}
+    </section>
+  );
+}
+
+function useAdminMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      setError("");
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      void queryClient.invalidateQueries({ queryKey: ["home"] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "تعذّر تنفيذ الإجراء"),
+  });
+  return { mutation, error, setError };
+}
+
+function SeedBanner({ menuCount, spotsCount }: { menuCount: number; spotsCount: number }) {
+  const { mutation, error } = useAdminMutation(() => api.seedInitialData());
+  return (
+    <section className="mt-6 rounded-3xl border border-[var(--accent)]/60 bg-[var(--surface)] p-5 shadow-sm">
+      <h3 className="text-xl font-bold">البيانات الأولية لم تُزرع بعد</h3>
+      <p className="mt-1 leading-7 text-[var(--dim)]">
+        المنيو الحالي {menuCount} صنفاً وأماكن الحجز {spotsCount} مكاناً. ازرع منيو Welo الرسمي
+        (٢١ منتجاً) وأماكن الحجز الستة عشر بضغطة واحدة، ولن يُكتب فوق أي بيانات موجودة.
+      </p>
+      <button
+        type="button"
+        disabled={mutation.isPending}
+        onClick={() => mutation.mutate(undefined)}
+        className={`${btnPrimary} mt-4`}
+      >
+        {mutation.isPending ? "نزرع البيانات…" : "زرع المنيو والأماكن الأولية"}
+      </button>
+      {error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{error}</p> : null}
+    </section>
+  );
+}
+
+function NotesBlock({
+  data, token, entity, entityId,
+}: {
+  data: Dashboard; token?: string; entity: "order" | "reservation"; entityId: string;
+}) {
+  const [text, setText] = useState("");
+  const [blankError, setBlankError] = useState("");
+  const { mutation, error } = useAdminMutation((args: { text: string }) =>
+    api.adminAddNote({ entity, entityId, text: args.text }),
+  );
+  const notes = data.notes.filter((n) => n.entity === entity && n.entityId === entityId);
+  return (
+    <div className="mt-4 rounded-2xl bg-[var(--surface-2)]/70 p-3.5">
+      <p className="text-sm font-bold">ملاحظات الفريق الداخلية</p>
+      {notes.length > 0 ? (
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {[...notes].reverse().map((note) => (
+            <li key={note.id} className="leading-6">
+              <span className="font-bold text-[var(--accent)]">{note.actorName}</span>
+              <span className="text-[var(--dim)]"> · {clockTime(note.createdAt)} — </span>
+              {note.text}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-[var(--dim)]">لا ملاحظات بعد.</p>
+      )}
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (!text.trim()) {
+            setBlankError("اكتب الملاحظة أولاً");
+            return;
+          }
+          setBlankError("");
+          mutation.mutate({ text: text.trim() }, { onSuccess: () => setText("") });
+        }}
+      >
+        <input
+          maxLength={300}
+          aria-label="ملاحظة داخلية جديدة"
+          className={`${inputCls} flex-1`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="اكتب ملاحظة للفريق…"
+        />
+        <button type="submit" disabled={mutation.isPending} className={btnPrimary}>
+          <Plus size={17} /> إضافة
+        </button>
+      </form>
+      {error || blankError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{error || blankError}</p> : null}
+    </div>
+  );
+}
+
+function OrdersTab({ data, token, now }: { data: Dashboard; token?: string; now: number }) {
+  const [filter, setFilter] = useState<"active" | Order["status"] | "all">("active");
+  const [search, setSearch] = useState("");
+  const [todayOnly, setTodayOnly] = useState(false);
+  const filters: { key: typeof filter; label: string }[] = [
+    { key: "active", label: "قيد العمل" },
+    { key: "new", label: "جديد" },
+    { key: "accepted", label: "مقبول" },
+    { key: "preparing", label: "قيد التحضير" },
+    { key: "ready", label: "جاهز" },
+    { key: "completed", label: "مكتمل" },
+    { key: "rejected", label: "مرفوض" },
+    { key: "all", label: "الكل" },
+  ];
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(now));
+  const orders = data.orders.filter((order) => {
+    if (filter === "active" && !["new", "accepted", "preparing", "ready"].includes(order.status)) return false;
+    if (filter !== "active" && filter !== "all" && order.status !== filter) return false;
+    if (todayOnly) {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(order.createdAt));
+      if (day !== todayStr) return false;
+    }
+    const q = search.trim();
+    if (q && !`${order.code} ${order.customerName} ${order.phone}`.includes(q)) return false;
+    return true;
+  });
+  return (
+    <div className="mt-6">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <h3 className="flex items-center gap-2 text-2xl font-bold">
+          <ClipboardList size={24} aria-hidden className="text-[var(--accent)]" />
+          إدارة الطلبات
+        </h3>
+        <span
+          className={`rounded-full px-3 py-1 text-sm font-bold ${
+            data.stats.newOrders > 0
+              ? "animate-alert-pulse bg-[#c21440] text-white"
+              : "bg-[var(--surface-2)] text-[var(--dim)]"
+          }`}
+        >
+          {data.stats.newOrders} طلب جديد بانتظار الإجراء
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {filters.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={filter === item.key}
+            onClick={() => setFilter(item.key)}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition active:scale-95 ${
+              filter === item.key
+                ? "bg-[var(--deep)] text-[#f7f1e3]"
+                : "border border-[var(--border)] bg-[var(--surface)]"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            aria-label="طلبات اليوم فقط"
+            checked={todayOnly}
+            onChange={(e) => setTodayOnly(e.target.checked)}
+            className="h-5 w-5 accent-[#b45309]"
+          />
+          اليوم فقط
+        </label>
+        <span className="relative flex-1 min-w-44">
+          <Search size={17} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <input
+            aria-label="بحث في الطلبات"
+            className={`${inputCls} ps-10`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="ابحث برقم الطلب أو الاسم أو الجوال"
+          />
+        </span>
+      </div>
+      {orders.length === 0 ? (
+        <p className="py-16 text-center text-[var(--dim)]">لا طلبات في هذا العرض الآن.</p>
+      ) : (
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          {orders.map((order) => (
+            <OrderCard key={order.id} order={order} data={data} token={token} now={now} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard; token?: string; now: number }) {
+  const [prep, setPrep] = useState(10);
+  const [reason, setReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const { mutation, error } = useAdminMutation(
+    (args: { status: Order["status"]; prepMinutes?: number; reason?: string }) =>
+      api.adminUpdateOrder({ id: order.id, ...args }),
+  );
+  const ageMins = Math.floor((now - new Date(order.createdAt).getTime()) / 60000);
+  const late = ["new", "accepted", "preparing"].includes(order.status) && ageMins >= 15;
+  const act = (status: Order["status"], extra?: { prepMinutes?: number; reason?: string }) =>
+    mutation.mutate({ status, ...extra });
+  return (
+    <article
+      className={`rounded-[1.8rem] border bg-[var(--surface)] p-5 shadow-sm ${
+        order.status === "new"
+          ? "animate-alert-pulse border-[#c21440]"
+          : late
+            ? "border-amber-500"
+            : "border-[var(--border)]"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-lg font-bold">
+          <span dir="ltr">{order.code}</span>
+          <span className={`ms-2 rounded-full px-3 py-1 text-sm font-bold ${ORDER_STATUS_STYLE[order.status]}`}>
+            {ORDER_STATUS_AR[order.status]}
+          </span>
+        </p>
+        <p className={`text-sm font-semibold ${late ? "text-amber-600" : "text-[var(--dim)]"}`}>
+          {elapsed(order.createdAt, now)} · {clockTime(order.createdAt)}
+          {order.prepMinutes ? ` · تحضير متوقع ${order.prepMinutes} د` : ""}
+        </p>
+      </div>
+      <p className="mt-2 font-semibold">
+        {order.customerName}
+        <span className="text-[var(--dim)]">
+          {" "}· {order.fulfillment === "pickup" ? "استلام من الكافيه" : "على الطاولة"} · الدفع عند الاستلام
+        </span>
+      </p>
+      <p className="mt-1 flex flex-wrap gap-2 text-sm">
+        <a href={`tel:${order.phone}`} className="flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-3 py-1 font-bold" aria-label={`اتصال بـ ${order.customerName}`}>
+          <Phone size={14} /> <span dir="ltr">{order.phone}</span>
+        </a>
+        <a
+          href={`https://wa.me/${order.phone.replace(/\D/g, "").replace(/^0/, "966")}`}
+          target="_blank" rel="noreferrer"
+          className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          aria-label={`واتساب ${order.customerName}`}
+        >
+          واتساب
+        </a>
+        {order.handledBy ? <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-[var(--dim)]">آخر إجراء: {order.handledBy}</span> : null}
+      </p>
+      <ul className="mt-3 space-y-1 border-y border-dashed border-[var(--border)] py-3 text-[15px]">
+        {order.items.map((item, i) => (
+          <li key={i} className="flex justify-between gap-3">
+            <span><b>{item.quantity}×</b> {item.itemName}</span>
+            <span className="text-[var(--dim)]">{sar(item.unitPriceHalalas * item.quantity)}</span>
+          </li>
+        ))}
+        <li className="flex justify-between pt-1 text-lg font-bold">
+          <span>المجموع</span><span>{sar(order.totalHalalas)}</span>
+        </li>
+      </ul>
+      {order.notes ? (
+        <p className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+          ملاحظة الزبون: {order.notes}
+        </p>
+      ) : null}
+      {order.rejectReason && (order.status === "rejected" || order.status === "cancelled") ? (
+        <p className="mt-3 rounded-2xl bg-red-50 px-3.5 py-2.5 font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200">
+          السبب: {order.rejectReason}
+        </p>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {order.status === "new" ? (
+          <>
+            <span className="flex items-center gap-1.5 text-sm font-bold">
+              وقت التحضير
+              <select
+                aria-label="وقت التحضير المتوقع بالدقائق"
+                className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-bold"
+                value={prep}
+                onChange={(e) => setPrep(Number(e.target.value))}
+              >
+                {[5, 10, 15, 20, 30, 45].map((m) => (
+                  <option key={m} value={m}>{m} دقيقة</option>
+                ))}
+              </select>
+            </span>
+            <button type="button" disabled={mutation.isPending} onClick={() => act("accepted", { prepMinutes: prep })} className={btnPrimary}>
+              <Check size={18} /> قبول الطلب
+            </button>
+            <button type="button" onClick={() => setRejecting(!rejecting)} className={btnDanger}>
+              <X size={17} /> رفض
+            </button>
+          </>
+        ) : null}
+        {order.status === "accepted" ? (
+          <>
+            <button type="button" disabled={mutation.isPending} onClick={() => act("preparing")} className={btnPrimary}>
+              <ChefHat size={18} /> بدء التحضير
+            </button>
+            <button type="button" onClick={() => setRejecting(!rejecting)} className={btnDanger}>
+              <X size={17} /> رفض
+            </button>
+          </>
+        ) : null}
+        {order.status === "preparing" ? (
+          <button type="button" disabled={mutation.isPending} onClick={() => act("ready")} className={btnPrimary}>
+            <PackageCheck size={18} /> جاهز للاستلام
+          </button>
+        ) : null}
+        {order.status === "ready" ? (
+          <button type="button" disabled={mutation.isPending} onClick={() => act("completed")} className={btnPrimary}>
+            <Check size={18} /> تم التسليم — إكمال
+          </button>
+        ) : null}
+        {["accepted", "preparing", "ready"].includes(order.status) ? (
+          <button type="button" onClick={() => setRejecting(!rejecting)} className={btnGhost}>
+            إلغاء الطلب
+          </button>
+        ) : null}
+      </div>
+      {rejecting ? (
+        <form
+          className="mt-3 flex flex-wrap gap-2"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (!reason.trim()) return;
+            act(order.status === "new" || order.status === "accepted" ? "rejected" : "cancelled", {
+              reason: reason.trim(),
+            });
+            setRejecting(false);
+          }}
+        >
+          <input
+            aria-label="سبب الرفض أو الإلغاء"
+            className={`${inputCls} flex-1 min-w-52`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="سبب الرفض (يظهر للزبون) — مثال: نفد الصنف اليوم"
+          />
+          <button type="submit" disabled={mutation.isPending || !reason.trim()} className={btnDanger}>
+            تأكيد الرفض
+          </button>
+        </form>
+      ) : null}
+      {error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{error}</p> : null}
+      <NotesBlock data={data} token={token} entity="order" entityId={order.id} />
+    </article>
+  );
+}
+
+function ReservationsTab({ data, token, now, role }: { data: Dashboard; token?: string; now: number; role: Role }) {
+  const [filter, setFilter] = useState<"active" | Reservation["status"] | "all">("active");
+  const [search, setSearch] = useState("");
+  const filters: { key: typeof filter; label: string }[] = [
+    { key: "active", label: "قيد العمل" },
+    { key: "pending", label: "بانتظار التأكيد" },
+    { key: "confirmed", label: "مؤكد" },
+    { key: "seated", label: "حضر" },
+    { key: "completed", label: "انتهى" },
+    { key: "rejected", label: "مرفوض" },
+    { key: "all", label: "الكل" },
+  ];
+  const reservations = data.reservations.filter((r) => {
+    if (filter === "active" && !["pending", "confirmed", "seated"].includes(r.status)) return false;
+    if (filter !== "active" && filter !== "all" && r.status !== filter) return false;
+    const q = search.trim();
+    if (q && !`${r.code} ${r.customerName} ${r.phone} ${r.date}`.includes(q)) return false;
+    return true;
+  });
+  return (
+    <div className="mt-6">
+      <SpotsSection data={data} token={token} role={role} />
+      <h3 className="font-display mt-10 text-2xl font-bold">الحجوزات</h3>
+      <p className="mt-1 text-sm text-[var(--dim)]">
+        اقبل الحجز أو ارفضه بسبب، أو غيّر مكانه ووقته من زر «تعديل المكان والوقت» داخل بطاقة الحجز.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {filters.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={filter === item.key}
+            onClick={() => setFilter(item.key)}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition active:scale-95 ${
+              filter === item.key ? "bg-[var(--deep)] text-[#f7f1e3]" : "border border-[var(--border)] bg-[var(--surface)]"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+        <span className="relative flex-1 min-w-44">
+          <Search size={17} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <input
+            aria-label="بحث في الحجوزات"
+            className={`${inputCls} ps-10`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="ابحث برقم الحجز أو الاسم أو التاريخ"
+          />
+        </span>
+      </div>
+      {reservations.length === 0 ? (
+        <p className="py-16 text-center text-[var(--dim)]">لا حجوزات في هذا العرض الآن.</p>
+      ) : (
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          {reservations.map((r) => (
+            <ReservationCard key={r.id} reservation={r} data={data} token={token} now={now} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReservationCard({
+  reservation: r, data, token, now,
+}: {
+  reservation: Reservation; data: Dashboard; token?: string; now: number;
+}) {
+  const [reason, setReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [spotId, setSpotId] = useState(r.spotId ?? data.spots.find((spot) => spot.active)?.id ?? "");
+  const [time, setTime] = useState(r.time);
+  const [date, setDate] = useState(r.date);
+  const [guests, setGuests] = useState(r.guests);
+  const { mutation, error } = useAdminMutation(
+    (args: {
+      status?: Reservation["status"]; spotId?: string; time?: string;
+      date?: string; guests?: number; reason?: string;
+    }) => api.adminUpdateReservation({ id: r.id, ...args }),
+  );
+  return (
+    <article
+      className={`rounded-[1.8rem] border bg-[var(--surface)] p-5 shadow-sm ${
+        r.status === "pending" ? "animate-alert-pulse border-[#c21440]" : "border-[var(--border)]"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-lg font-bold">
+          <span dir="ltr">{r.code}</span>
+          <span className={`ms-2 rounded-full px-3 py-1 text-sm font-bold ${RES_STATUS_STYLE[r.status]}`}>
+            {RES_STATUS_AR[r.status]}
+          </span>
+        </p>
+        <p className="text-sm font-semibold text-[var(--dim)]">{elapsed(r.createdAt, now)}</p>
+      </div>
+      <p className="mt-2 font-semibold">
+        {r.customerName}
+        <span className="text-[var(--dim)]"> · {r.spotLabel || `طاولة ${r.tableNo ?? "—"}`} · {r.guests} ضيوف</span>
+      </p>
+      <p className="mt-1 font-semibold text-[var(--accent)]">
+        {r.date} · {timeLabel(r.time)}
+      </p>
+      <p className="mt-2 flex flex-wrap gap-2 text-sm">
+        <a href={`tel:${r.phone}`} className="flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-3 py-1 font-bold" aria-label={`اتصال بـ ${r.customerName}`}>
+          <Phone size={14} /> <span dir="ltr">{r.phone}</span>
+        </a>
+        <a
+          href={`https://wa.me/${r.phone.replace(/\D/g, "").replace(/^0/, "966")}`}
+          target="_blank" rel="noreferrer"
+          className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          aria-label={`واتساب ${r.customerName}`}
+        >
+          واتساب
+        </a>
+        {r.handledBy ? <span className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-[var(--dim)]">آخر إجراء: {r.handledBy}</span> : null}
+      </p>
+      {r.notes ? (
+        <p className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+          ملاحظة الزبون: {r.notes}
+        </p>
+      ) : null}
+      {r.rejectReason && (r.status === "rejected" || r.status === "cancelled") ? (
+        <p className="mt-3 rounded-2xl bg-red-50 px-3.5 py-2.5 font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200">
+          السبب: {r.rejectReason}
+        </p>
+      ) : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {r.status === "pending" ? (
+          <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: "confirmed" })} className={btnPrimary}>
+            <CalendarCheck size={18} /> تأكيد الحجز
+          </button>
+        ) : null}
+        {r.status === "confirmed" ? (
+          <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: "seated" })} className={btnPrimary}>
+            <Users size={18} /> حضر الزبون
+          </button>
+        ) : null}
+        {r.status === "seated" ? (
+          <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: "completed" })} className={btnPrimary}>
+            <Check size={18} /> انتهت الزيارة
+          </button>
+        ) : null}
+        {["pending", "confirmed", "seated"].includes(r.status) ? (
+          <>
+            <button type="button" onClick={() => setEditing(!editing)} className={btnGhost}>
+              تعديل المكان والوقت
+            </button>
+            <button type="button" onClick={() => setRejecting(!rejecting)} className={btnDanger}>
+              <X size={17} /> {r.status === "pending" ? "رفض" : "إلغاء"}
+            </button>
+          </>
+        ) : null}
+      </div>
+      {editing ? (
+        <form
+          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            mutation.mutate(
+              { spotId: spotId || undefined, time, date, guests },
+              { onSuccess: () => setEditing(false) },
+            );
+          }}
+        >
+          <label className="text-sm font-bold">
+            المكان
+            <select aria-label="مكان الحجز" className={inputCls} value={spotId} onChange={(e) => setSpotId(e.target.value)}>
+              {data.spots.filter((spot) => spot.active || spot.id === r.spotId).map((spot) => (
+                <option key={spot.id} value={spot.id}>{spot.label} · يسع {spot.capacity}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-bold">
+            الوقت
+            <select aria-label="وقت الحجز" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)}>
+              {TIME_SLOTS.map((slot) => (
+                <option key={slot} value={slot}>{timeLabel(slot)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-bold">
+            التاريخ
+            <input aria-label="تاريخ الحجز" type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          <label className="text-sm font-bold">
+            الضيوف
+            <input aria-label="عدد الضيوف" type="number" min={1} max={20} className={inputCls} value={guests} onChange={(e) => setGuests(Number(e.target.value))} />
+          </label>
+          <button type="submit" disabled={mutation.isPending} className={`${btnPrimary} col-span-2 sm:col-span-4`}>
+            حفظ التعديل
+          </button>
+        </form>
+      ) : null}
+      {rejecting ? (
+        <form
+          className="mt-3 flex flex-wrap gap-2"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (!reason.trim()) return;
+            mutation.mutate(
+              { status: r.status === "pending" ? "rejected" : "cancelled", reason: reason.trim() },
+              { onSuccess: () => setRejecting(false) },
+            );
+          }}
+        >
+          <input
+            aria-label="سبب الرفض أو الإلغاء"
+            className={`${inputCls} flex-1 min-w-52`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="سبب الرفض (يظهر للزبون)"
+          />
+          <button type="submit" disabled={mutation.isPending || !reason.trim()} className={btnDanger}>
+            تأكيد
+          </button>
+        </form>
+      ) : null}
+      {error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{error}</p> : null}
+      <NotesBlock data={data} token={token} entity="reservation" entityId={r.id} />
+    </article>
+  );
+}
+
+function MenuTab({ data, token }: { data: Dashboard; token?: string }) {
+  const canEdit = data.actor.role !== "employee";
+  const [editing, setEditing] = useState<MenuItem | null>(null);
+  const [adding, setAdding] = useState(false);
+  const toggle = useAdminMutation((args: { id: string; available: boolean }) =>
+    api.adminToggleMenuItem({ ...args }),
+  );
+  const categories = useMemo(() => [...new Set(data.menu.map((i) => i.category))], [data.menu]);
+  return (
+    <div className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="leading-7 text-[var(--dim)]">
+          إيقاف صنف نفد اليوم يخفيه من منيو الزبائن فوراً.
+          {canEdit ? " وتعديل الأسعار وإضافة الأصناف من هنا." : " تعديل الأسعار للمشرف والمدير."}
+        </p>
+        {canEdit ? (
+          <button type="button" onClick={() => { setAdding(true); setEditing(null); }} className={btnPrimary}>
+            <Plus size={18} /> صنف جديد
+          </button>
+        ) : null}
+      </div>
+      {toggle.error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{toggle.error}</p> : null}
+      {adding ? (
+        <MenuItemForm token={token} item={null} onDone={() => setAdding(false)} />
+      ) : null}
+      {categories.map((category) => (
+        <div key={category} className="mt-7">
+          <h3 className="font-display text-2xl font-bold text-[var(--accent)]">{category}</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {data.menu
+              .filter((item) => item.category === category)
+              .map((item) => (
+                <article
+                  key={item.id}
+                  className={`rounded-3xl border bg-[var(--surface)] p-4 shadow-sm ${
+                    item.available ? "border-[var(--border)]" : "border-red-300 opacity-75 dark:border-red-800"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold">{item.name}</p>
+                      <p className="text-sm text-[var(--dim)]">{item.description}</p>
+                      <p className="mt-1 font-bold text-[var(--accent)]">
+                        {item.priceHalalas !== null ? sar(item.priceHalalas) : "بلا سعر"}
+                      </p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.available ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
+                      {item.available ? "متاح" : "نفد / موقوف"}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={toggle.mutation.isPending}
+                      onClick={() => toggle.mutation.mutate({ id: item.id, available: !item.available })}
+                      className={item.available ? btnDanger : btnPrimary}
+                    >
+                      {item.available ? "إيقاف — نفد اليوم" : "إعادة تفعيل"}
+                    </button>
+                    {canEdit ? (
+                      <button type="button" onClick={() => { setEditing(item); setAdding(false); }} className={btnGhost}>
+                        تعديل السعر
+                      </button>
+                    ) : null}
+                  </div>
+                  {editing?.id === item.id ? (
+                    <MenuItemForm token={token} item={item} onDone={() => setEditing(null)} />
+                  ) : null}
+                </article>
+              ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MenuItemForm({
+  token, item, onDone,
+}: {
+  token?: string; item: MenuItem | null; onDone: () => void;
+}) {
+  const [name, setName] = useState(item?.name ?? "");
+  const [description, setDescription] = useState(item?.description ?? "");
+  const [category, setCategory] = useState(item?.category ?? "مشروبات حارة");
+  const [priceSar, setPriceSar] = useState(
+    item?.priceHalalas !== null && item?.priceHalalas !== undefined
+      ? String(item.priceHalalas / 100)
+      : "",
+  );
+  const [available, setAvailable] = useState(item?.available ?? true);
+  const { mutation, error } = useAdminMutation(() =>
+    api.adminSaveMenuItem({
+      id: item?.id ?? null,
+      name: name.trim(),
+      description: description.trim(),
+      category: category.trim(),
+      priceSar: priceSar.trim() === "" ? null : Number(priceSar),
+      available,
+    }),
+  );
+  const del = useAdminMutation(() => api.adminDeleteMenuItem({ id: item?.id ?? "" }));
+  return (
+    <form
+      className="mt-4 grid gap-3 rounded-3xl border border-[var(--accent)]/50 bg-[var(--surface)] p-4 sm:grid-cols-2"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        mutation.mutate(undefined, { onSuccess: onDone });
+      }}
+    >
+      <label className="text-sm font-bold">
+        اسم الصنف
+        <input maxLength={80} aria-label="اسم الصنف" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label className="text-sm font-bold">
+        القسم
+        <select aria-label="قسم الصنف" className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option>مشروبات حارة</option>
+          <option>مشروبات باردة</option>
+          <option>حلويات</option>
+        </select>
+      </label>
+      <label className="text-sm font-bold">
+        الوصف / الاسم بالإنجليزية
+        <input maxLength={200} aria-label="وصف الصنف" className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <label className="text-sm font-bold">
+        السعر بالريال
+        <input type="number" min={0} max={10000} step="0.01" aria-label="السعر بالريال" className={inputCls} value={priceSar} onChange={(e) => setPriceSar(e.target.value)} inputMode="decimal" placeholder="مثال: 17" dir="ltr" />
+      </label>
+      <label className="flex items-center gap-2 text-sm font-bold">
+        <input type="checkbox" aria-label="الصنف متاح للطلب" checked={available} onChange={(e) => setAvailable(e.target.checked)} className="h-5 w-5 accent-[#b45309]" />
+        متاح للطلب
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={mutation.isPending} className={btnPrimary}>
+          {item ? "حفظ التعديل" : "إضافة الصنف"}
+        </button>
+        <button type="button" onClick={onDone} className={btnGhost}>إلغاء</button>
+        {item ? (
+          <button
+            type="button"
+            disabled={del.mutation.isPending}
+            onClick={() => del.mutation.mutate(undefined, { onSuccess: onDone })}
+            className={btnDanger}
+          >
+            <Trash2 size={16} /> حذف
+          </button>
+        ) : null}
+      </div>
+      {error || del.error ? (
+        <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-400 sm:col-span-2">
+          {error || del.error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+function ReportsTab({ data }: { data: Dashboard }) {
+  const maxSales = Math.max(1, ...data.stats.last7Days.map((d) => d.salesHalalas));
+  const statusCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const order of data.orders) counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
+    return counts;
+  }, [data.orders]);
+  return (
+    <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <section className="rounded-[1.8rem] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+        <h3 className="font-display text-2xl font-bold">مبيعات آخر ٧ أيام</h3>
+        <div className="mt-5 flex h-44 items-end gap-2" dir="ltr">
+          {data.stats.last7Days.map((day) => (
+            <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
+              <span className="text-xs font-bold">{day.salesHalalas > 0 ? sar(day.salesHalalas) : ""}</span>
+              <div
+                className="w-full rounded-t-xl bg-gradient-to-t from-[#b45309] to-[#f0c75e] transition-all duration-700"
+                style={{ height: `${Math.max(4, (day.salesHalalas / maxSales) * 120)}px` }}
+                role="img"
+                aria-label={`${day.date}: ${day.orders} طلب، مبيعات ${sar(day.salesHalalas)}`}
+              />
+              <span className="text-[11px] text-[var(--dim)]" dir="ltr">{day.date.slice(5)}</span>
+              <span className="text-[11px] font-semibold">{day.orders} طلب</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-[var(--dim)]">المبيعات = الطلبات الجاهزة والمكتملة (الدفع عند الاستلام).</p>
+      </section>
+      <section className="rounded-[1.8rem] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+        <h3 className="font-display text-2xl font-bold">أكثر الأصناف طلباً اليوم</h3>
+        {data.stats.topItems.length === 0 ? (
+          <p className="mt-4 text-[var(--dim)]">لا طلبات اليوم بعد.</p>
+        ) : (
+          <ol className="mt-4 space-y-2.5">
+            {data.stats.topItems.map((item, i) => (
+              <li key={item.name} className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface-2)]/70 px-4 py-3">
+                <span className="font-semibold"><b className="text-[var(--accent)]">{i + 1}.</b> {item.name}</span>
+                <span className="font-bold">{item.quantity}×</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <h3 className="font-display mt-7 text-2xl font-bold">الطلبات حسب الحالة</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(Object.keys(ORDER_STATUS_AR) as Order["status"][]).map((status) => (
+            <span key={status} className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${ORDER_STATUS_STYLE[status]}`}>
+              {ORDER_STATUS_AR[status]}: {statusCounts.get(status) ?? 0}
+            </span>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function StaffTab({ data, token }: { data: Dashboard; token?: string }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const del = useAdminMutation((args: { id: string }) => api.adminDeleteStaff({ ...args }));
+  return (
+    <div className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-xl leading-7 text-[var(--dim)]">
+          كل موظف ومشرف ومدير له اسم مستخدم وكلمة مرور خاصة يدخل بها من موقع الإدارة المنفصل، وكل قبول أو رفض أو تعديل يُسجَّل باسمه في السجل.
+          الموظف يدير الطلبات والحجوزات ويوقف الأصناف النافدة، والمشرف يضيف تعديل الأسعار والتقارير والسجل، والمدير يدير الحسابات.
+        </p>
+        <button type="button" onClick={() => { setAdding(true); setEditingId(null); }} className={btnPrimary}>
+          <Plus size={18} /> حساب جديد
+        </button>
+      </div>
+      {del.error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{del.error}</p> : null}
+      {adding ? <StaffForm token={token} member={null} onDone={() => setAdding(false)} /> : null}
+      {data.staff.length === 0 ? (
+        <p className="mt-6 rounded-3xl border border-dashed border-[var(--border)] p-8 text-center leading-8 text-[var(--dim)]">
+          لا حسابات فريق بعد. أنشئ أول حساب لموظفك باسم مستخدم وكلمة مرور يعرفها هو فقط،
+          وسيقدر يدخل لموقع الإدارة من أي جهاز.
+        </p>
+      ) : (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {data.staff.map((member) => (
+            <article key={member.id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-lg font-bold">{member.name}</p>
+                  <p className="text-sm text-[var(--dim)]">
+                    {ROLE_AR[member.role]}
+                    {member.username ? <> · <span dir="ltr" className="font-semibold">{member.username}</span></> : " · بلا اسم مستخدم بعد"}
+                  </p>
+                </div>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${member.active ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
+                  {member.active ? "فعّال" : "موقوف"}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => { setEditingId(member.id); setAdding(false); }} className={btnGhost}>
+                  تعديل الحساب
+                </button>
+                <button
+                  type="button"
+                  disabled={del.mutation.isPending}
+                  onClick={() => del.mutation.mutate({ id: member.id })}
+                  className={btnDanger}
+                >
+                  <Trash2 size={16} /> حذف
+                </button>
+              </div>
+              {editingId === member.id ? (
+                <StaffForm token={token} member={member} onDone={() => setEditingId(null)} />
+              ) : null}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StaffForm({
+  token, member, onDone,
+}: {
+  token?: string;
+  member: Dashboard["staff"][number] | null;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(member?.name ?? "");
+  const [username, setUsername] = useState(member?.username ?? "");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>(member?.role ?? "employee");
+  const [active, setActive] = useState(member?.active ?? true);
+  const { mutation, error } = useAdminMutation(() =>
+    api.adminSaveStaff({
+      id: member?.id ?? null,
+      name: name.trim(),
+      username: username.trim().toLowerCase(),
+      password: password === "" ? undefined : password,
+      role,
+      active,
+    }),
+  );
+  return (
+    <form
+      className="mt-4 grid gap-3 rounded-3xl border border-[var(--accent)]/50 bg-[var(--surface)] p-4 sm:grid-cols-2"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        mutation.mutate(undefined, { onSuccess: onDone });
+      }}
+    >
+      <label className="text-sm font-bold">
+        الاسم
+        <input maxLength={60} aria-label="اسم الموظف" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label className="text-sm font-bold">
+        اسم المستخدم
+        <input
+          aria-label="اسم المستخدم"
+          className={`${inputCls} text-left`}
+          value={username}
+          onChange={(e) => setUsername(e.target.value.replace(/\s/g, "").slice(0, 32))}
+          autoComplete="off"
+          placeholder="username"
+          dir="ltr"
+          required
+          disabled={Boolean(member)}
+        />
+        {member ? <span className="mt-1 block text-xs text-[var(--dim)]">اسم المستخدم ثابت بعد إنشاء الحساب.</span> : null}
+      </label>
+      {!member ? (
+        <label className="text-sm font-bold">
+          كلمة المرور
+          <input
+            maxLength={72} minLength={8}
+            aria-label="كلمة المرور"
+            type="password"
+            className={`${inputCls} text-left`}
+            value={password}
+            onChange={(e) => setPassword(e.target.value.slice(0, 72))}
+            autoComplete="new-password"
+            placeholder="٨ أحرف على الأقل"
+            dir="ltr"
+            required
+          />
+        </label>
+      ) : (
+        <p className="rounded-2xl bg-[var(--surface-2)]/70 p-3.5 text-sm leading-6 text-[var(--dim)]">
+          نسي الموظف كلمة مروره؟ أوقف هذا الحساب وأنشئ له حساباً جديداً باسم مستخدم مختلف وكلمة مرور جديدة.
+        </p>
+      )}
+      <label className="text-sm font-bold">
+        الصلاحية
+        <select aria-label="صلاحية الحساب" className={inputCls} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+          <option value="employee">موظف — طلبات وحجوزات وإيقاف أصناف</option>
+          <option value="supervisor">مشرف — + أسعار وتقارير وسجل</option>
+          <option value="manager">مدير — + إدارة الحسابات</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-sm font-bold">
+        <input type="checkbox" aria-label="الحساب فعّال" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-5 w-5 accent-[#b45309]" />
+        الحساب فعّال
+      </label>
+      <div className="flex gap-2 sm:col-span-2">
+        <button type="submit" disabled={mutation.isPending} className={btnPrimary}>
+          {member ? "حفظ الحساب" : "إنشاء الحساب"}
+        </button>
+        <button type="button" onClick={onDone} className={btnGhost}>إلغاء</button>
+      </div>
+      {error ? <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-400 sm:col-span-2">{error}</p> : null}
+    </form>
+  );
+}
+
+const SPOT_KIND_AR: Record<Dashboard["spots"][number]["kind"], string> = {
+  sofa: "كنب / جلسة", table: "طاولة", chair: "كرسي", counter: "بار",
+};
+
+function SpotsSection({ data, token, role }: { data: Dashboard; token?: string; role: Role }) {
+  const active = data.spots.filter((spot) => spot.active);
+  const totalSeats = active.reduce((sum, spot) => sum + spot.capacity, 0);
+  return (
+    <section aria-label="الطاولات وأماكن الحجز">
+      <h3 className="font-display text-2xl font-bold">الطاولات وأماكن الحجز</h3>
+      <p className="mt-1 max-w-2xl leading-7 text-[var(--dim)]">
+        كل الأماكن التي يراها الزبون في نموذج المكان ويحجز منها: {data.spots.length} مكاناً،
+        منها {active.length} قابل للحجز بسعة إجمالية {totalSeats} مقعداً.
+        {role === "manager"
+          ? " عدّل اسم أي مكان أو سعته، أو أوقفه مؤقتاً فيختفي من النموذج."
+          : " التفعيل والإيقاف وتعديل السعة بيد المدير."}
+        {" "}الجلسات الخارجية مفتوحة للجميع دون حجز ولا تظهر هنا.
+      </p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {data.spots.map((spot) => (
+          <SpotCard key={spot.id} spot={spot} token={token} readOnly={role !== "manager"} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SpotCard({ spot, token, readOnly }: { spot: Dashboard["spots"][number]; token?: string; readOnly?: boolean }) {
+  const [label, setLabel] = useState(spot.label);
+  const [capacity, setCapacity] = useState(spot.capacity);
+  const [active, setActive] = useState(spot.active);
+  const { mutation, error } = useAdminMutation(() =>
+    api.adminSaveSpot({ id: spot.id, label: label.trim(), capacity, active }),
+  );
+  const dirty = label !== spot.label || capacity !== spot.capacity || active !== spot.active;
+  return (
+    <article className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-bold">
+          {spot.label}
+          <span className="block text-sm font-semibold text-[var(--dim)]">
+            {SPOT_KIND_AR[spot.kind]} · يسع {spot.capacity} {spot.capacity === 1 ? "شخص" : "أشخاص"}
+          </span>
+        </p>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${spot.active ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
+          {spot.active ? "قابل للحجز" : "موقوف"}
+        </span>
+      </div>
+      <label className="mt-3 block text-sm font-bold">
+        الاسم
+        <input maxLength={60} disabled={readOnly} aria-label={`اسم ${spot.label}`} className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      <div className="mt-2 flex items-center gap-3">
+        <label className="text-sm font-bold">
+          السعة
+          <input
+            min={1} max={30}
+            aria-label={`سعة ${spot.label}`}
+            type="number"
+            disabled={readOnly}
+            className={`${inputCls} w-20 text-center`}
+            value={capacity}
+            onChange={(e) => setCapacity(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+          />
+        </label>
+        <label className="mt-5 flex items-center gap-2 text-sm font-bold">
+          <input type="checkbox" disabled={readOnly} aria-label={`تفعيل ${spot.label}`} checked={active} onChange={(e) => setActive(e.target.checked)} className="h-5 w-5 accent-[#b45309]" />
+          مفعّل
+        </label>
+      </div>
+      {dirty && !readOnly ? (
+        <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(undefined)} className={`${btnPrimary} mt-3`}>
+          حفظ المكان
+        </button>
+      ) : null}
+      {error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">{error}</p> : null}
+    </article>
+  );
+}
+
+function AuditTab({ data }: { data: Dashboard }) {
+  const [search, setSearch] = useState("");
+  const rows = data.audit.filter((row) => {
+    const q = search.trim();
+    return !q || `${row.actorName} ${row.entityCode} ${row.action} ${row.detail}`.includes(q);
+  });
+  return (
+    <div className="mt-6">
+      <p className="leading-7 text-[var(--dim)]">
+        سجل كامل: من قبل أو رفض أو عدّل كل طلب وحجز وصنف وحساب، ومتى.
+      </p>
+      <span className="relative mt-4 block max-w-md">
+        <Search size={17} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+        <input
+          aria-label="بحث في السجل"
+          className={`${inputCls} ps-10`}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="ابحث باسم الموظف أو رقم الطلب"
+        />
+      </span>
+      {rows.length === 0 ? (
+        <p className="py-14 text-center text-[var(--dim)]">لا إجراءات مسجلة بعد.</p>
+      ) : (
+        <ol className="mt-5 space-y-2.5">
+          {rows.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-sm">
+              <span className="font-bold text-[var(--accent)]">{row.actorName}</span>
+              <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-bold">
+                {ROLE_AR[row.actorRole as Role] ?? row.actorRole}
+              </span>
+              <span className="font-semibold">{row.action}</span>
+              {row.entityCode ? <span dir="auto" className="font-semibold">{row.entityCode}</span> : null}
+              {row.detail ? <span className="text-[var(--dim)]">— {row.detail}</span> : null}
+              <span className="ms-auto text-sm text-[var(--dim)]">
+                {new Date(row.createdAt).toLocaleDateString("ar-SA", { day: "numeric", month: "short" })}
+                {" · "}{clockTime(row.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

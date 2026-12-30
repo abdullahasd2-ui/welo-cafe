@@ -1,0 +1,310 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Amiri", serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #faf7f0;
+  --surface: #ffffff;
+  --surface-2: #f1ead9;
+  --text: #171310;
+  --dim: #6f6257;
+  --border: #e6ddd0;
+  --accent: #b45309;
+  --on-accent: #fff8ec;
+  --deep: #14100d;
+  --deep-2: #211a14;
+  --sand: #f1ead9;
+  --brass: #d97706;
+  --sage: #6f7f5e;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #120e0b;
+    --surface: #1e1813;
+    --surface-2: #2a2119;
+    --text: #f0e4cf;
+    --dim: #b39d7d;
+    --border: #453322;
+    --accent: #f0c75e;
+    --on-accent: #241a05;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+
+/* شريط متحرك تحت الواجهة */
+@keyframes welo-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(50%);
+  }
+}
+.animate-marquee {
+  animation: welo-marquee 28s linear infinite;
+}
+
+@keyframes welo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.animate-float {
+  animation: welo-float 5s ease-in-out infinite;
+}
+
+/* بخار القهوة الحارة فوق الكوب */
+@keyframes welo-steam {
+  0% {
+    transform: translateY(6px) translateX(0) scaleX(1);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(-26px) translateX(5px) scaleX(1.6);
+    opacity: 0;
+  }
+}
+.animate-steam {
+  animation: welo-steam 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-float,
+  .animate-steam {
+    animation: none;
+  }
+}
+
+/* نبضة تأكيد عند الإضافة للسلة واختيار الطاولة */
+@keyframes welo-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.animate-pop {
+  animation: welo-pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* انتقال حي بين الصفحات */
+@keyframes welo-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-page-in {
+  animation: welo-page-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* طفو هادئ جداً للمنتجات المميزة */
+@keyframes welo-drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.animate-drift {
+  animation: welo-drift 7s ease-in-out infinite;
+}
+
+/* لمعان يمر على الأزرار الرئيسية */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 65%
+  );
+  transform: translateX(120%);
+  transition: transform 700ms ease;
+  pointer-events: none;
+}
+.btn-sheen:hover::after,
+.btn-sheen:active::after {
+  transform: translateX(-120%);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop,
+  .animate-page-in,
+  .animate-drift {
+    animation: none;
+  }
+  .btn-sheen::after {
+    display: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ورقة المنتج المنزلقة من تحت */
+@keyframes welo-sheet-up {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.animate-sheet-up {
+  animation: welo-sheet-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes welo-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-veil-in {
+  animation: welo-veil-in 350ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-veil-in {
+    animation: none;
+  }
+}
+
+/* اسم العلامة بحروفها الأصلية: Welo عريضة مستديرة كما في الشعار الرسمي */
+.font-brand {
+  font-family: ui-rounded, "Arial Rounded MT Bold", "Helvetica Rounded", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* مقدمة التحميل: حروف Welo تصعد واحداً واحداً */
+@keyframes welo-letter-in {
+  from { opacity: 0; transform: translateY(46px) rotate(3deg) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+.animate-letter-in {
+  animation: welo-letter-in 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* قطرات قهوة تتساقط مع السكب */
+@keyframes welo-drop {
+  0% { transform: translateY(0) scaleY(0.6); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateY(150px) scaleY(1.25); opacity: 0; }
+}
+.animate-drop {
+  animation: welo-drop 620ms cubic-bezier(0.5, 0, 0.9, 0.6) infinite;
+}
+
+/* حلقات تموّج على سطح القهوة */
+@keyframes welo-ripple {
+  from { transform: translate(-50%, -50%) scale(0.35); opacity: 0.85; }
+  to { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+}
+.animate-ripple {
+  animation: welo-ripple 1150ms ease-out infinite;
+}
+
+/* خط تقدم التحميل */
+@keyframes welo-loadbar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* تنبيه طلب جديد في الإدارة */
+@keyframes welo-alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(194, 20, 64, 0.45); }
+  50% { box-shadow: 0 0 0 9px rgba(194, 20, 64, 0); }
+}
+.animate-alert-pulse {
+  animation: welo-alert-pulse 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-letter-in,
+  .animate-drop,
+  .animate-ripple,
+  .animate-alert-pulse {
+    animation: none;
+  }
+}
+
+/* مناطق الأمان في سفاري (iPhone/iPad) */
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.bottom-safe-offset-24 { bottom: calc(env(safe-area-inset-bottom) + 6rem); }

@@ -1,0 +1,1076 @@
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * نموذج هندسي تفاعلي لمكان Welo، مرسوم من صور وفيديوهات صاحب الموقع
+ * (2026-12-30) وكل شيء في مكانه الأصلي:
+ * - طرف البار: كاونتر مبلط على شكل L، مكان صنع القهوة بماكينة الإسبريسو
+ *   والمطاحن، رفوف أكياس القهوة المضيئة على الجدار الأسود، ثلاجات ستانلس،
+ *   كاشير بشاشة، واجهة عرض حلويات وصينية حمراء.
+ * - الواجهة الزجاجية الطويلة والمدخل، وبار النافذة بخمسة كراسٍ معدنية.
+ * - البنش الأسود الطويل بست وسائد وخمسة مقاعد دائرية وأربع طاولات معدنية.
+ * - جلستا كنب داكن بمخدات كريمية على جدار الستانلس وباب المطبخ، كل جلسة:
+ *   كنب ثلاثي + كرسيا بيج + مقعدان دائريان + طاولة معدنية.
+ * - الطاولة الجماعية السوداء بستة كراسٍ ومصباح ومزهرية صفراء.
+ * - ثلاث كراسٍ زيتونية منحنية، كنب كريمي طويل وخلفي، شيزلونج رمادي،
+ *   ركن رفوف مضيء بطاولة وأربعة كراسٍ بيضاء، أعمدة ونباتات وصبار.
+ * الأرضية بلاط داكن بملمسه الحقيقي. الزبون يدوّر ويقرّب ويضغط على
+ * الكنب أو الكرسي أو الطاولة نفسه فيختاره، والرقم على كل مكان هو سعته.
+ */
+
+export type PlanSpot = {
+  id: string;
+  key: string;
+  label: string;
+  kind: "sofa" | "table" | "chair" | "counter";
+  capacity: number;
+  active: boolean;
+  booked: boolean;
+};
+
+type Box = {
+  x: number; y: number; z: number;
+  w: number; d: number; h: number;
+  color: string;
+  spotKey?: string;
+  round?: boolean;
+  alpha?: number;
+  /** واجهة مبلطة: خطوط شبكية على الجوانب (الكاونتر) */
+  tileFront?: boolean;
+  /** مضيء: رفوف/مصابيح لا تُظلَّل */
+  glow?: boolean;
+  noStroke?: boolean;
+  /** جدار محيطي/خلفية: يُخفَّض ويُشفَّف حين يكون بين الكاميرا والداخل */
+  side?: "S" | "N" | "W" | "E";
+};
+
+const C = {
+  wall: "#e7dfd0", wallSide: "#d8cfbc", blackWall: "#1d1d20", glass: "#a8c4cf",
+  column: "#f2ecdf", darkSofa: "#3a3b36", darkSofaTop: "#494a43",
+  pillow: "#efe6d4", beige: "#a99a83", beigeTop: "#bcad97",
+  olive: "#565838", oliveTop: "#666843", black: "#26262a", blackTop: "#37373c",
+  cream: "#ddd2bd", creamTop: "#ece2cd", gray: "#747476", grayTop: "#868688",
+  metal: "#a7abad", metalDark: "#4c4e51", steel: "#9fa3a6", steelDark: "#6d7174",
+  plant: "#45663a", plantLight: "#5d8149", cactus: "#4a7345", pot: "#35312c",
+  yellow: "#e3b93a", red: "#b3232a", brass: "#b08d4f", white: "#f4f1ea",
+  bag: "#e9e4d8", curtain: "#e5ddcb",
+};
+
+const FLOOR_TILES = ["#4b4036", "#54473c", "#463b32", "#594c40", "#4f443a"];
+
+function sofa(
+  boxes: Box[], x: number, y: number, w: number, rot: 0 | 90 | 180 | 270,
+  color: string, top: string, spotKey?: string,
+  opts: { pillows?: number; pillowColor?: string; seats?: number } = {},
+) {
+  const horiz = rot === 0 || rot === 180;
+  const bw = horiz ? w : 1.05;
+  const bd = horiz ? 1.05 : w;
+  boxes.push({ x, y, z: 0.1, w: bw, d: bd, h: 0.4, color, spotKey });
+  const backOff = 0.4;
+  if (rot === 0) boxes.push({ x, y: y - backOff, z: 0.1, w: bw, d: 0.26, h: 0.82, color, spotKey });
+  if (rot === 180) boxes.push({ x, y: y + backOff, z: 0.1, w: bw, d: 0.26, h: 0.82, color, spotKey });
+  if (rot === 90) boxes.push({ x: x - backOff, y, z: 0.1, w: 0.26, d: bd, h: 0.82, color, spotKey });
+  if (rot === 270) boxes.push({ x: x + backOff, y, z: 0.1, w: 0.26, d: bd, h: 0.82, color, spotKey });
+  if (horiz) {
+    boxes.push({ x: x - w / 2 + 0.14, y, z: 0.1, w: 0.28, d: 1.0, h: 0.66, color, spotKey, round: true });
+    boxes.push({ x: x + w / 2 - 0.14, y, z: 0.1, w: 0.28, d: 1.0, h: 0.66, color, spotKey, round: true });
+  } else {
+    boxes.push({ x, y: y - w / 2 + 0.14, z: 0.1, w: 1.0, d: 0.28, h: 0.66, color, spotKey, round: true });
+    boxes.push({ x, y: y + w / 2 - 0.14, z: 0.1, w: 1.0, d: 0.28, h: 0.66, color, spotKey, round: true });
+  }
+  const seats = opts.seats ?? Math.max(2, Math.round(w / 0.95));
+  for (let i = 0; i < seats; i++) {
+    const t = seats === 1 ? 0 : i / (seats - 1) - 0.5;
+    const cx = horiz ? x + t * (w - 0.75) : x + (rot === 90 ? 0.09 : -0.09);
+    const cy = horiz ? y + (rot === 0 ? 0.09 : -0.09) : y + t * (w - 0.75);
+    boxes.push({ x: cx, y: cy, z: 0.5, w: horiz ? 0.8 : 0.7, d: horiz ? 0.7 : 0.8, h: 0.14, color: top, spotKey });
+    // وسائد ظهر منتفخة
+    const bx = horiz ? cx : x + (rot === 90 ? -0.3 : 0.3);
+    const by = horiz ? y + (rot === 0 ? -0.3 : 0.3) : cy;
+    boxes.push({ x: bx, y: by, z: 0.6, w: horiz ? 0.78 : 0.24, d: horiz ? 0.24 : 0.78, h: 0.44, color: top, spotKey, round: true });
+  }
+  const pillows = opts.pillows ?? 0;
+  for (let i = 0; i < pillows; i++) {
+    const t = pillows === 1 ? 0 : i / (pillows - 1) - 0.5;
+    const px = horiz ? x + t * (w - 1.1) : x + (rot === 90 ? -0.22 : 0.22);
+    const py = horiz ? y + (rot === 0 ? -0.24 : 0.24) : y + t * (w - 1.1);
+    boxes.push({ x: px, y: py, z: 0.62, w: 0.46, d: 0.46, h: 0.46, color: opts.pillowColor ?? C.pillow, spotKey, round: true });
+  }
+}
+
+/** كرسي بيج قماشي بظهر برميلي منحني كما في الصور */
+function beigeArmchair(boxes: Box[], x: number, y: number, rot: 0 | 90 | 180 | 270, spotKey?: string) {
+  boxes.push({ x, y, z: 0.08, w: 0.95, d: 0.95, h: 0.42, color: C.beige, spotKey, round: true });
+  boxes.push({ x, y, z: 0.5, w: 0.72, d: 0.72, h: 0.13, color: C.beigeTop, spotKey, round: true });
+  // ظهر منحني من قطع متدرجة حول الجهة الخلفية
+  const backAngle = rot === 0 ? -Math.PI / 2 : rot === 180 ? Math.PI / 2 : rot === 90 ? Math.PI : 0;
+  for (let i = -2; i <= 2; i++) {
+    const a = backAngle + i * 0.42;
+    boxes.push({
+      x: x + Math.cos(a) * 0.42, y: y + Math.sin(a) * 0.42, z: 0.08,
+      w: 0.34, d: 0.34, h: 0.8 - Math.abs(i) * 0.05, color: C.beige, spotKey, round: true,
+    });
+  }
+}
+
+/** كرسي زيتوني منحني بظهر مقوّس */
+function oliveChair(boxes: Box[], x: number, y: number, spotKey?: string) {
+  boxes.push({ x, y, z: 0.06, w: 0.85, d: 0.85, h: 0.44, color: C.olive, spotKey, round: true });
+  boxes.push({ x, y, z: 0.5, w: 0.66, d: 0.64, h: 0.1, color: C.oliveTop, spotKey, round: true });
+  for (let i = -1; i <= 1; i++) {
+    const a = -Math.PI / 2 + i * 0.55;
+    boxes.push({
+      x: x + Math.cos(a) * 0.4, y: y + Math.sin(a) * 0.4, z: 0.06,
+      w: 0.36, d: 0.36, h: 0.92 - Math.abs(i) * 0.12, color: C.olive, spotKey, round: true,
+    });
+  }
+}
+
+/** كرسي معدني شبكي لبار النافذة */
+function windowChair(boxes: Box[], x: number, y: number, spotKey: string) {
+  boxes.push({ x, y, z: 0.66, w: 0.54, d: 0.5, h: 0.07, color: C.black, spotKey });
+  // ظهر شبكي: إطار وقضبان
+  boxes.push({ x: x - 0.27, y, z: 0.66, w: 0.05, d: 0.54, h: 0.58, color: C.metalDark, spotKey });
+  for (let i = 0; i < 4; i++) {
+    boxes.push({ x: x - 0.27, y: y - 0.2 + i * 0.13, z: 0.72, w: 0.03, d: 0.035, h: 0.48, color: C.metal, spotKey, noStroke: true });
+  }
+  boxes.push({ x: x - 0.2, y: y - 0.22, z: 0, w: 0.05, d: 0.05, h: 0.66, color: C.metal, spotKey });
+  boxes.push({ x: x - 0.2, y: y + 0.22, z: 0, w: 0.05, d: 0.05, h: 0.66, color: C.metal, spotKey });
+  boxes.push({ x: x + 0.22, y: y - 0.22, z: 0, w: 0.05, d: 0.05, h: 0.66, color: C.metal, spotKey });
+  boxes.push({ x: x + 0.22, y: y + 0.22, z: 0, w: 0.05, d: 0.05, h: 0.66, color: C.metal, spotKey });
+  boxes.push({ x, y: y - 0.22, z: 0.02, w: 0.5, d: 0.04, h: 0.04, color: C.metal, spotKey, noStroke: true });
+  boxes.push({ x, y: y + 0.22, z: 0.02, w: 0.5, d: 0.04, h: 0.04, color: C.metal, spotKey, noStroke: true });
+}
+
+function metalTable(boxes: Box[], x: number, y: number, w: number, d: number, spotKey?: string) {
+  boxes.push({ x, y, z: 0, w: w * 0.86, d: d * 0.86, h: 0.46, color: C.metalDark, spotKey });
+  boxes.push({ x, y, z: 0.46, w, d, h: 0.06, color: C.metal, spotKey });
+}
+
+function cubeTable(boxes: Box[], x: number, y: number, spotKey?: string) {
+  boxes.push({ x, y, z: 0, w: 0.85, d: 0.85, h: 0.62, color: C.black, spotKey });
+  boxes.push({ x, y, z: 0.62, w: 0.88, d: 0.88, h: 0.05, color: C.metalDark, spotKey });
+}
+
+function stool(boxes: Box[], x: number, y: number, spotKey?: string) {
+  boxes.push({ x, y, z: 0, w: 0.54, d: 0.54, h: 0.46, color: "#3f3a34", spotKey, round: true });
+  boxes.push({ x, y, z: 0.46, w: 0.58, d: 0.58, h: 0.11, color: C.creamTop, spotKey, round: true });
+}
+
+function lamp(boxes: Box[], x: number, y: number, z: number) {
+  boxes.push({ x, y, z, w: 0.2, d: 0.2, h: 0.03, color: C.brass, round: true });
+  boxes.push({ x, y, z: z + 0.03, w: 0.035, d: 0.035, h: 0.3, color: C.brass, noStroke: true });
+  boxes.push({ x, y, z: z + 0.33, w: 0.3, d: 0.3, h: 0.1, color: C.brass, round: true, glow: true });
+}
+
+function flowerVase(boxes: Box[], x: number, y: number, z: number, vase = C.yellow) {
+  boxes.push({ x, y, z, w: 0.22, d: 0.22, h: 0.3, color: vase, round: true });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    boxes.push({
+      x: x + Math.cos(a) * 0.11, y: y + Math.sin(a) * 0.11, z: z + 0.34,
+      w: 0.13, d: 0.13, h: 0.13, color: C.yellow, round: true, glow: true, noStroke: true,
+    });
+  }
+}
+
+function plant(boxes: Box[], x: number, y: number, kind: "cactus" | "leafy" | "snake" | "barrel" = "leafy") {
+  boxes.push({ x, y, z: 0, w: 0.58, d: 0.58, h: 0.62, color: kind === "snake" ? C.steelDark : C.pot, round: true });
+  if (kind === "cactus") {
+    boxes.push({ x, y, z: 0.62, w: 0.3, d: 0.3, h: 1.35, color: C.cactus, round: true });
+    boxes.push({ x: x + 0.28, y, z: 1.15, w: 0.17, d: 0.17, h: 0.6, color: C.cactus, round: true });
+    boxes.push({ x: x - 0.26, y: y + 0.1, z: 1.35, w: 0.15, d: 0.15, h: 0.45, color: C.cactus, round: true });
+  } else if (kind === "barrel") {
+    boxes.push({ x, y, z: 0.62, w: 0.62, d: 0.62, h: 0.55, color: "#5d7248", round: true });
+  } else if (kind === "snake") {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      boxes.push({
+        x: x + Math.cos(a) * 0.14, y: y + Math.sin(a) * 0.14, z: 0.62,
+        w: 0.09, d: 0.09, h: 0.7 + (i % 3) * 0.22, color: i % 2 ? C.plant : C.plantLight, round: true, noStroke: true,
+      });
+    }
+  } else {
+    boxes.push({ x, y, z: 0.62, w: 0.12, d: 0.12, h: 0.7, color: "#4a3b2c", round: true });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      boxes.push({
+        x: x + Math.cos(a) * 0.26, y: y + Math.sin(a) * 0.26, z: 1.15 + (i % 3) * 0.18,
+        w: 0.34, d: 0.34, h: 0.5, color: i % 2 ? C.plant : C.plantLight, round: true, noStroke: true,
+      });
+    }
+  }
+}
+
+/** رف أكياس قهوة مضيء على الجدار الأسود */
+function litBagShelf(boxes: Box[], x: number, y: number, w: number) {
+  boxes.push({ x, y, z: 1.55, w, d: 0.34, h: 1.25, color: "#2c2c30", side: "S" });
+  boxes.push({ x, y: y + 0.1, z: 1.62, w: w - 0.16, d: 0.2, h: 1.1, color: "#f7ead0", glow: true, noStroke: true, side: "S" });
+  for (let row = 0; row < 2; row++) {
+    const z = 1.78 + row * 0.52;
+    boxes.push({ x, y: y + 0.14, z: z - 0.05, w: w - 0.2, d: 0.24, h: 0.04, color: C.steel, side: "S" });
+    const bags = Math.floor(w / 0.42);
+    for (let i = 0; i < bags; i++) {
+      const bx = x - w / 2 + 0.32 + i * 0.42;
+      boxes.push({ x: bx, y: y + 0.14, z, w: 0.3, d: 0.18, h: 0.4, color: C.bag, side: "S" });
+      boxes.push({ x: bx, y: y + 0.24, z: z + 0.16, w: 0.14, d: 0.02, h: 0.12, color: C.black, noStroke: true, side: "S" });
+    }
+  }
+}
+
+function buildScene(): Box[] {
+  const b: Box[] = [];
+
+  /* ===== الجدران ===== */
+  // جدار البار الأسود (طرف y=0)
+  b.push({ x: 12.5, y: -0.18, z: 0, w: 11.4, d: 0.36, h: 3.3, color: C.blackWall, side: "S" });
+  b.push({ x: 3.4, y: -0.18, z: 0, w: 6.8, d: 0.36, h: 3.3, color: C.wall, side: "S" });
+  // الجدار الغربي: ستانلس المطبخ ثم أبيض
+  b.push({ x: -0.18, y: 5.6, z: 0, w: 0.36, d: 11.2, h: 2.7, color: C.steel, side: "W" });
+  for (let i = 0; i < 6; i++) {
+    b.push({ x: 0.02, y: 1.1 + i * 1.8, z: 0, w: 0.04, d: 0.05, h: 2.7, color: C.steelDark, noStroke: true, side: "W" });
+  }
+  // باب المطبخ الستانلس
+  b.push({ x: 0.04, y: 1.7, z: 0, w: 0.08, d: 1.15, h: 2.25, color: "#b4b8ba", side: "W" });
+  b.push({ x: 0.1, y: 2.18, z: 1.0, w: 0.05, d: 0.06, h: 0.5, color: C.metalDark, noStroke: true, side: "W" });
+  // إضاءة جدارية فوق الستانلس
+  for (const y of [3.6, 7.4]) {
+    b.push({ x: 0.12, y, z: 2.42, w: 0.14, d: 1.5, h: 0.16, color: "#fff3d6", glow: true, noStroke: true, side: "W" });
+  }
+  b.push({ x: -0.18, y: 18.6, z: 0, w: 0.36, d: 14.8, h: 3.1, color: C.wall, side: "W" });
+  // جدار الطرف الخلفي: أسود خلف الكنب الكريمي + ركن الرفوف
+  b.push({ x: 4.6, y: 26.18, z: 0, w: 9.2, d: 0.36, h: 1.45, color: C.blackWall, side: "N" });
+  b.push({ x: 4.6, y: 26.18, z: 1.45, w: 9.2, d: 0.36, h: 1.75, color: C.wall, side: "N" });
+  b.push({ x: 13.9, y: 26.18, z: 0, w: 8.6, d: 0.36, h: 3.2, color: C.blackWall, side: "N" });
+  // شبكة صور على الجدار الخلفي
+  b.push({ x: 10.2, y: 25.96, z: 1.5, w: 1.9, d: 0.06, h: 1.15, color: "#cfc8b8", noStroke: true, side: "N" });
+  for (let i = 0; i < 6; i++) {
+    b.push({
+      x: 9.65 + (i % 3) * 0.55, y: 25.92, z: 1.68 + Math.floor(i / 3) * 0.55,
+      w: 0.36, d: 0.04, h: 0.42, color: i % 2 ? "#8a7a63" : "#5c564c", noStroke: true, side: "N",
+    });
+  }
+
+  /* ===== الواجهة الزجاجية والمدخل (x=18) ===== */
+  for (let i = 0; i < 10; i++) {
+    const y = 1.3 + i * 2.6;
+    const isDoor = y > 2.6 && y < 6.8;
+    b.push({ x: 18, y, z: 0, w: 0.09, d: 2.44, h: isDoor ? 2.45 : 3.15, color: C.glass, alpha: 0.3, noStroke: true });
+    b.push({ x: 18, y: y - 1.28, z: 0, w: 0.16, d: 0.12, h: 3.25, color: C.black });
+    b.push({ x: 18, y, z: 1.55, w: 0.12, d: 2.44, h: 0.09, color: C.black, noStroke: true });
+  }
+  b.push({ x: 18, y: 13, z: 3.18, w: 0.16, d: 26, h: 0.16, color: C.black });
+  // أبواب المدخل الزجاجية بمقابض
+  b.push({ x: 18, y: 4.7, z: 2.45, w: 0.14, d: 3.6, h: 0.12, color: C.black });
+  b.push({ x: 17.9, y: 4.45, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
+  b.push({ x: 17.9, y: 4.95, z: 0.85, w: 0.06, d: 0.07, h: 0.85, color: C.metal, noStroke: true });
+
+  /* ===== أعمدة بيضاء ===== */
+  for (const y of [4.2, 9.8, 15.4, 21]) {
+    b.push({ x: 8.4, y, z: 0, w: 0.68, d: 0.68, h: 3.3, color: C.column });
+  }
+  for (const y of [7.2, 13.2, 19.2]) {
+    b.push({ x: 17.62, y, z: 0, w: 0.6, d: 0.6, h: 3.3, color: C.column });
+  }
+  // رف صغير على عمود بمزهرية حمراء ومعطرات
+  b.push({ x: 8.4, y: 9.35, z: 1.62, w: 0.95, d: 0.3, h: 0.05, color: C.metalDark });
+  b.push({ x: 8.15, y: 9.35, z: 1.67, w: 0.24, d: 0.24, h: 0.3, color: C.red, round: true });
+  b.push({ x: 8.62, y: 9.35, z: 1.67, w: 0.14, d: 0.14, h: 0.24, color: C.black, round: true });
+
+  /* ===== البار ومكان صنع القهوة ===== */
+  litBagShelf(b, 12.6, 0.28, 4.6);
+  litBagShelf(b, 16.3, 0.28, 2.2);
+  // ثلاجات ستانلس
+  for (const x of [7.6, 8.85]) {
+    b.push({ x, y: 0.75, z: 0, w: 1.15, d: 1.1, h: 2.15, color: C.steel });
+    b.push({ x: x + 0.42, y: 1.34, z: 0.8, w: 0.06, d: 0.06, h: 0.9, color: C.metalDark, noStroke: true });
+  }
+  // كاونتر خلفي (محطة التحضير)
+  b.push({ x: 13.2, y: 0.95, z: 0, w: 8.6, d: 0.95, h: 1.02, color: "#333338", tileFront: true });
+  b.push({ x: 13.2, y: 0.95, z: 1.02, w: 8.75, d: 1.08, h: 0.07, color: C.metalDark });
+  // ماكينة إسبريسو
+  b.push({ x: 14.3, y: 0.95, z: 1.09, w: 1.7, d: 0.72, h: 0.52, color: "#1e1e22" });
+  b.push({ x: 14.3, y: 0.95, z: 1.61, w: 1.6, d: 0.62, h: 0.08, color: C.steel });
+  for (const gx of [13.85, 14.3, 14.75]) {
+    b.push({ x: gx, y: 1.34, z: 1.28, w: 0.2, d: 0.14, h: 0.16, color: C.steel });
+    b.push({ x: gx, y: 1.42, z: 1.12, w: 0.13, d: 0.13, h: 0.12, color: C.white, round: true });
+    b.push({ x: gx, y: 1.33, z: 1.52, w: 0.07, d: 0.03, h: 0.05, color: "#e33", glow: true, noStroke: true });
+  }
+  // مطاحن قهوة
+  for (const gx of [11.7, 12.45]) {
+    b.push({ x: gx, y: 0.9, z: 1.09, w: 0.42, d: 0.5, h: 0.55, color: "#242428" });
+    b.push({ x: gx, y: 0.9, z: 1.64, w: 0.4, d: 0.4, h: 0.34, color: "#3a2c20", round: true });
+  }
+  // أكواب مكدسة وأكياس على الكاونتر الخلفي
+  for (let i = 0; i < 3; i++) {
+    b.push({ x: 16.1 + i * 0.34, y: 0.85, z: 1.09, w: 0.26, d: 0.26, h: 0.42, color: C.white, round: true });
+  }
+  b.push({ x: 10.3, y: 0.95, z: 1.09, w: 0.55, d: 0.4, h: 0.5, color: C.bag });
+  // كاونتر أمامي مبلط (واجهة البار)
+  b.push({ x: 13.2, y: 2.75, z: 0, w: 8.6, d: 1.0, h: 1.1, color: "#2e2e33", tileFront: true });
+  b.push({ x: 13.2, y: 2.75, z: 1.1, w: 8.8, d: 1.18, h: 0.08, color: "#17171a" });
+  // واجهة عرض الحلويات الزجاجية
+  b.push({ x: 10.6, y: 2.75, z: 1.18, w: 1.9, d: 0.8, h: 0.5, color: C.glass, alpha: 0.32, noStroke: true });
+  for (let i = 0; i < 4; i++) {
+    b.push({ x: 10.0 + i * 0.42, y: 2.75, z: 1.2, w: 0.34, d: 0.5, h: 0.14, color: i % 2 ? "#c9a06a" : "#8a5a38", round: true });
+  }
+  // صينية حمراء بأكواب + أطباق بيضاء
+  b.push({ x: 14.6, y: 2.8, z: 1.18, w: 1.15, d: 0.7, h: 0.04, color: C.red });
+  for (let i = 0; i < 3; i++) {
+    b.push({ x: 14.3 + i * 0.32, y: 2.8, z: 1.22, w: 0.2, d: 0.2, h: 0.16, color: C.black, round: true });
+  }
+  for (let i = 0; i < 3; i++) {
+    b.push({ x: 15.9, y: 2.55 + i * 0.05, z: 1.18 + i * 0.07, w: 0.62, d: 0.62, h: 0.06, color: C.white, round: true });
+  }
+  // كاشير بشاشة + مزهرية صفراء على طرف الكاونتر
+  b.push({ x: 16.95, y: 2.6, z: 1.18, w: 0.62, d: 0.45, h: 0.06, color: "#101014" });
+  b.push({ x: 16.95, y: 2.6, z: 1.25, w: 0.54, d: 0.38, h: 0.02, color: "#bcd6e8", glow: true, noStroke: true });
+  flowerVase(b, 17.35, 3.05, 1.18, "#8a8d90");
+  // رف أكواب فوق محطة التحضير
+  b.push({ x: 13.2, y: 0.4, z: 2.95, w: 6.4, d: 0.4, h: 0.06, color: C.metalDark });
+  for (let i = 0; i < 8; i++) {
+    b.push({ x: 10.6 + i * 0.72, y: 0.4, z: 3.01, w: 0.3, d: 0.3, h: 0.32, color: i % 2 ? C.black : C.white, round: true });
+  }
+
+  /* ===== جلستا الكنب الداكن على جدار الستانلس ===== */
+  const clusters: [string, number][] = [["dark-sofa-1", 4.4], ["dark-sofa-2", 9.2]];
+  for (const [key, y] of clusters) {
+    sofa(b, 1.15, y, 3.7, 90, C.darkSofa, C.darkSofaTop, key, { pillows: 2, seats: 3 });
+    metalTable(b, 3.0, y, 1.05, 1.85, key);
+    beigeArmchair(b, 4.75, y - 1.25, 270, key);
+    beigeArmchair(b, 4.75, y + 1.25, 270, key);
+    stool(b, 3.0, y - 1.75, key);
+    stool(b, 3.0, y + 1.75, key);
+    lamp(b, 1.5, y + 2.15, 0.62);
+    b.push({ x: 1.5, y: y + 2.15, z: 0, w: 0.55, d: 0.55, h: 0.62, color: C.black });
+  }
+  // وحدات سوداء مبلطة بمصباح ومزهرية بين الجلسات
+  for (const y of [6.8, 12.2]) {
+    b.push({ x: 6.9, y, z: 0, w: 1.15, d: 0.95, h: 1.02, color: "#232327", tileFront: true });
+    lamp(b, 6.65, y - 0.18, 1.02);
+    flowerVase(b, 7.2, y + 0.22, 1.02, "#7d7f82");
+    b.push({ x: 6.9, y: y + 0.28, z: 1.02, w: 0.42, d: 0.3, h: 0.05, color: C.red });
+  }
+
+  /* ===== بار النافذة: ٥ كراسٍ معدنية ===== */
+  b.push({ x: 17.42, y: 15.2, z: 1.0, w: 0.58, d: 10.6, h: 0.07, color: C.blackTop });
+  b.push({ x: 17.62, y: 15.2, z: 0, w: 0.2, d: 10.6, h: 1.0, color: C.black });
+  const windowY = [11.2, 13.2, 15.2, 17.2, 19.2];
+  windowY.forEach((y, i) => {
+    windowChair(b, 16.55, y, `window-${i + 1}`);
+    if (i % 2 === 0) flowerVase(b, 17.42, y + 0.85, 1.07, "#7d7f82");
+    else lamp(b, 17.42, y + 0.85, 1.07);
+  });
+  // كراسٍ سوداء مكدسة وصبار برميلي قرب المدخل
+  b.push({ x: 16.9, y: 7.9, z: 0, w: 0.6, d: 0.55, h: 0.95, color: "#17171a" });
+  b.push({ x: 16.9, y: 7.9, z: 0.95, w: 0.56, d: 0.5, h: 0.12, color: "#232327" });
+  plant(b, 16.85, 6.9, "barrel");
+
+  /* ===== البنش الأسود الطويل: ٦ وسائد + ٥ مقاعد + ٤ طاولات ===== */
+  const benchSections: [string, number][] = [["bench-1", 11.4], ["bench-2", 15.0], ["bench-3", 18.6]];
+  for (const [key, cy] of benchSections) {
+    b.push({ x: 12.95, y: cy, z: 0.08, w: 1.1, d: 3.55, h: 0.42, color: C.black, spotKey: key });
+    for (let i = 0; i < 2; i++) {
+      const y = cy - 0.9 + i * 1.8;
+      b.push({ x: 13.12, y, z: 0.5, w: 0.78, d: 1.68, h: 0.13, color: C.blackTop, spotKey: key });
+      b.push({ x: 12.55, y, z: 0.08, w: 0.34, d: 1.68, h: 0.88, color: C.darkSofa, spotKey: key, round: true });
+    }
+  }
+  const benchStools: [number, string][] = [[10.6, "bench-1"], [12.9, "bench-1"], [15.2, "bench-2"], [17.5, "bench-3"], [19.8, "bench-3"]];
+  for (const [y, key] of benchStools) stool(b, 14.55, y, key);
+  const benchTables: [number, string][] = [[11.75, "bench-1"], [14.05, "bench-2"], [16.35, "bench-2"], [18.65, "bench-3"]];
+  for (const [y, key] of benchTables) metalTable(b, 14.55, y, 0.78, 0.78, key);
+
+  /* ===== الطاولة الجماعية: ٦ كراسٍ ===== */
+  b.push({ x: 4.2, y: 16.6, z: 0.74, w: 2.25, d: 4.7, h: 0.09, color: C.blackTop, spotKey: "communal" });
+  b.push({ x: 4.2, y: 14.55, z: 0, w: 2.0, d: 0.2, h: 0.74, color: C.black, spotKey: "communal" });
+  b.push({ x: 4.2, y: 18.65, z: 0, w: 2.0, d: 0.2, h: 0.74, color: C.black, spotKey: "communal" });
+  for (const cy of [15.1, 16.6, 18.1]) {
+    beigeArmchair(b, 2.55, cy, 90, "communal");
+    beigeArmchair(b, 5.85, cy, 270, "communal");
+  }
+  lamp(b, 4.2, 15.3, 0.83);
+  flowerVase(b, 4.2, 16.9, 0.83);
+  b.push({ x: 4.2, y: 18.0, z: 0.83, w: 0.34, d: 0.9, h: 0.09, color: "#17171a" }); // شريط أفياش
+
+  /* ===== كراسٍ زيتونية منحنية ×٣ ===== */
+  oliveChair(b, 7.7, 14.3, "olive-chairs");
+  oliveChair(b, 8.9, 16.2, "olive-chairs");
+  oliveChair(b, 7.7, 18.1, "olive-chairs");
+  cubeTable(b, 8.35, 15.25, "olive-chairs");
+  cubeTable(b, 8.35, 17.15, "olive-chairs");
+
+  /* ===== الكنب الكريمي والشيزلونج ===== */
+  sofa(b, 1.15, 22.6, 5.2, 90, C.cream, C.creamTop, "cream-sofa", { pillows: 2, pillowColor: C.black, seats: 4 });
+  sofa(b, 4.7, 25.35, 4.8, 180, C.cream, C.creamTop, "cream-sofa", { pillows: 2, pillowColor: C.black, seats: 3 });
+  metalTable(b, 3.1, 23.6, 1.0, 1.0, "cream-sofa");
+  stool(b, 4.7, 23.6, "cream-sofa");
+  sofa(b, 8.7, 25.3, 2.9, 180, C.gray, C.grayTop, "chaise", { pillows: 2, pillowColor: "#5c5c5e", seats: 2 });
+  b.push({ x: 8.7, y: 23.75, z: 0.1, w: 1.85, d: 1.25, h: 0.42, color: C.gray, spotKey: "chaise" });
+  b.push({ x: 8.7, y: 23.75, z: 0.52, w: 1.7, d: 1.1, h: 0.13, color: C.grayTop, spotKey: "chaise" });
+  // كرسيا بيج أمام الكنب الكريمي
+  beigeArmchair(b, 3.6, 20.9, 180, "beige-chairs");
+  beigeArmchair(b, 5.9, 20.9, 180, "beige-chairs");
+  cubeTable(b, 4.75, 20.9, "beige-chairs");
+
+  /* ===== ركن الرفوف المضيء وطاولته ×٤ ===== */
+  b.push({ x: 14.5, y: 25.55, z: 0.9, w: 4.6, d: 0.5, h: 1.7, color: "#232327", side: "N" });
+  b.push({ x: 14.5, y: 25.42, z: 1.0, w: 4.3, d: 0.3, h: 1.5, color: "#f3e5c8", glow: true, noStroke: true, side: "N" });
+  for (let row = 0; row < 3; row++) {
+    const z = 1.12 + row * 0.5;
+    b.push({ x: 14.5, y: 25.38, z: z - 0.04, w: 4.3, d: 0.34, h: 0.04, color: C.metalDark, side: "N" });
+    for (let i = 0; i < 7; i++) {
+      b.push({
+        x: 12.75 + i * 0.58, y: 25.36, z, w: 0.34, d: 0.24, h: 0.4,
+        color: i % 3 === 0 ? C.red : i % 3 === 1 ? C.bag : "#7a6a52", side: "N",
+      });
+    }
+  }
+  b.push({ x: 11.95, y: 25.5, z: 0.9, w: 0.55, d: 0.42, h: 1.7, color: C.curtain, side: "N" });
+  b.push({ x: 17.05, y: 25.5, z: 0.9, w: 0.55, d: 0.42, h: 1.7, color: C.curtain, side: "N" });
+  b.push({ x: 14.5, y: 25.55, z: 0, w: 4.6, d: 0.55, h: 0.9, color: C.black, tileFront: true, side: "N" });
+  b.push({ x: 14.5, y: 23.1, z: 0.72, w: 2.5, d: 1.7, h: 0.09, color: C.blackTop, spotKey: "retail-table" });
+  b.push({ x: 14.5, y: 23.1, z: 0, w: 2.25, d: 1.45, h: 0.72, color: C.black, spotKey: "retail-table" });
+  for (const [cx, cy] of [[13.55, 21.95], [15.45, 21.95], [13.55, 24.25], [15.45, 24.25]] as const) {
+    b.push({ x: cx, y: cy, z: 0.06, w: 0.72, d: 0.72, h: 0.42, color: C.cream, spotKey: "retail-table", round: true });
+    b.push({ x: cx, y: cy + (cy < 23.1 ? -0.34 : 0.34), z: 0.06, w: 0.66, d: 0.2, h: 0.8, color: C.creamTop, spotKey: "retail-table", round: true });
+  }
+  flowerVase(b, 14.5, 23.1, 0.81);
+  lamp(b, 13.8, 23.1, 0.81);
+
+  /* ===== نباتات وصبار ===== */
+  plant(b, 9.35, 9.8, "cactus");
+  plant(b, 7.55, 12.4, "snake");
+  plant(b, 0.85, 13.2, "leafy");
+  plant(b, 10.9, 24.9, "leafy");
+  plant(b, 6.3, 24.2, "leafy");
+  plant(b, 11.6, 4.2, "snake");
+
+  /* ===== الجلسات الخارجية: مفتوحة للجميع دون حجز ===== */
+  for (const oy of [6, 11.5, 17]) {
+    b.push({ x: 19.9, y: oy, z: 0.66, w: 1.05, d: 1.05, h: 0.06, color: C.metalDark, round: true });
+    b.push({ x: 19.9, y: oy, z: 0, w: 0.14, d: 0.14, h: 0.66, color: C.black });
+    for (const [cx, cy] of [[19.0, oy], [20.8, oy], [19.9, oy - 0.95], [19.9, oy + 0.95]] as const) {
+      b.push({ x: cx, y: cy, z: 0.45, w: 0.52, d: 0.5, h: 0.06, color: C.black });
+      b.push({ x: cx, y: cy, z: 0, w: 0.46, d: 0.44, h: 0.45, color: "#3c3c40" });
+    }
+  }
+  plant(b, 20.9, 3.4, "barrel");
+  plant(b, 20.9, 20.5, "leafy");
+  plant(b, 19.0, 21.8, "snake");
+  return b;
+}
+
+const SCENE = buildScene();
+
+/** مواضع دبابيس الأماكن وسعتها الظاهرة */
+const PIN_POS: Record<string, { x: number; y: number; z: number }> = {
+  "window-1": { x: 16.55, y: 11.2, z: 1.35 },
+  "window-2": { x: 16.55, y: 13.2, z: 1.35 },
+  "window-3": { x: 16.55, y: 15.2, z: 1.35 },
+  "window-4": { x: 16.55, y: 17.2, z: 1.35 },
+  "window-5": { x: 16.55, y: 19.2, z: 1.35 },
+  "bench-1": { x: 13.6, y: 11.4, z: 1.15 },
+  "bench-2": { x: 13.6, y: 15.0, z: 1.15 },
+  "bench-3": { x: 13.6, y: 18.6, z: 1.15 },
+  "dark-sofa-1": { x: 3.1, y: 4.4, z: 1.3 },
+  "dark-sofa-2": { x: 3.1, y: 9.2, z: 1.3 },
+  "beige-chairs": { x: 4.75, y: 20.9, z: 1.2 },
+  "olive-chairs": { x: 8.35, y: 16.2, z: 1.25 },
+  communal: { x: 4.2, y: 16.6, z: 1.35 },
+  "cream-sofa": { x: 2.6, y: 24.2, z: 1.3 },
+  chaise: { x: 8.7, y: 24.4, z: 1.25 },
+  "retail-table": { x: 14.5, y: 23.1, z: 1.35 },
+};
+
+const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[] = [
+  { x: 13.2, y: 1.9, z: 3.55, ar: "بار القهوة ومكان التحضير", en: "Coffee bar & brew station" },
+  { x: 18.1, y: 4.7, z: 2.9, ar: "المدخل", en: "Entrance" },
+  { x: 3.1, y: 6.8, z: 2.2, ar: "جلستا الكنب الداكن · كل جلسة 7 مقاعد", en: "Dark sofa lounges · 7 seats each" },
+  { x: 0.6, y: 1.7, z: 2.75, ar: "المطبخ", en: "Kitchen" },
+  { x: 16.9, y: 20.6, z: 2.1, ar: "بار النافذة · 5 كراسٍ", en: "Window bar · 5 chairs" },
+  { x: 13.3, y: 15.0, z: 2.0, ar: "البنش الأسود · 6 وسائد + 5 مقاعد", en: "Black bench · 6 + 5 seats" },
+  { x: 4.2, y: 16.6, z: 2.15, ar: "الطاولة الجماعية · 6 كراسٍ", en: "Communal table · 6 chairs" },
+  { x: 8.35, y: 16.2, z: 2.0, ar: "كراسٍ زيتونية ×3", en: "Olive chairs ×3" },
+  { x: 5.2, y: 24.6, z: 2.2, ar: "الكنب الكريمي والشيزلونج", en: "Cream sofa & chaise" },
+  { x: 14.5, y: 24.6, z: 3.0, ar: "ركن الرفوف · طاولة 4 كراسٍ", en: "Shelf corner · table for 4" },
+  { x: 19.9, y: 8.2, z: 1.6, ar: "الجلسات الخارجية — مفتوحة للجميع دون حجز", en: "Outdoor seating — open to everyone" },
+];
+
+/** ظلال ناعمة تحت قطع الأثاث الكبيرة */
+const SHADOWS: { x: number; y: number; rx: number; ry: number }[] = [
+  { x: 13.2, y: 2.0, rx: 4.8, ry: 1.9 }, { x: 3.0, y: 4.4, rx: 2.6, ry: 2.4 },
+  { x: 3.0, y: 9.2, rx: 2.6, ry: 2.4 }, { x: 13.7, y: 15.0, rx: 1.7, ry: 5.9 },
+  { x: 16.7, y: 15.2, rx: 1.1, ry: 5.5 }, { x: 4.2, y: 16.6, rx: 2.5, ry: 2.9 },
+  { x: 8.3, y: 16.2, rx: 1.5, ry: 2.5 }, { x: 3.4, y: 23.8, rx: 3.4, ry: 2.9 },
+  { x: 8.7, y: 24.4, rx: 1.7, ry: 1.7 }, { x: 14.5, y: 23.1, rx: 2.0, ry: 1.8 },
+  { x: 4.75, y: 20.9, rx: 2.0, ry: 1.0 },
+];
+
+function shade(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
+  const bl = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
+  return `rgb(${r},${g},${bl})`;
+}
+
+type Pt = { x: number; y: number; depth: number };
+type ViewState = { yaw: number; pitch: number; zoom: number; tx: number; ty: number };
+
+const PRESETS: { key: string; ar: string; en: string; view: ViewState }[] = [
+  { key: "all", ar: "المكان كاملاً", en: "Whole place", view: { yaw: 0.3, pitch: 0.94, zoom: 1, tx: 9.6, ty: 13 } },
+  { key: "bar", ar: "البار والتحضير", en: "Bar & brew", view: { yaw: 0.42, pitch: 0.8, zoom: 2.1, tx: 12.4, ty: 3.2 } },
+  { key: "seats", ar: "الجلسات والبنش", en: "Seating & bench", view: { yaw: 0.55, pitch: 0.88, zoom: 1.7, tx: 9.5, ty: 13.5 } },
+  { key: "cream", ar: "الكنب الكريمي", en: "Cream lounge", view: { yaw: 2.35, pitch: 0.85, zoom: 1.9, tx: 7, ty: 22.8 } },
+];
+
+export function FloorPlan({
+  spots, selectedId, onSelect, lang,
+}: {
+  spots: PlanSpot[];
+  selectedId: string | null;
+  onSelect: (spot: PlanSpot) => void;
+  lang: "ar" | "en";
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef<ViewState>({ ...PRESETS[0]!.view });
+  const spotsRef = useRef(spots);
+  spotsRef.current = spots;
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const drawRef = useRef<() => void>(() => undefined);
+  const animateRef = useRef<(view: ViewState) => void>(() => undefined);
+  const [preset, setPreset] = useState("all");
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    let animRaf = 0;
+    let hitPolys: { spotKey: string; pts: { x: number; y: number }[] }[] = [];
+    let pinHits: { spotKey: string; x: number; y: number }[] = [];
+
+    const drawInner = () => {
+      raf = 0;
+      // حماية: أي حالة غير صالحة تعود لعرض المكان كاملاً بدل لوحة فارغة
+      const st0 = stateRef.current;
+      if (![st0.yaw, st0.pitch, st0.zoom, st0.tx, st0.ty].every(Number.isFinite) || st0.zoom <= 0) {
+        stateRef.current = { ...PRESETS[0]!.view };
+      }
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = Math.max(280, rect.width);
+      const H = Math.max(320, rect.height);
+      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const st = stateRef.current;
+      const cosY = Math.cos(st.yaw), sinY = Math.sin(st.yaw);
+      const cosP = Math.cos(st.pitch), sinP = Math.sin(st.pitch);
+      const rawProject = (x: number, y: number, z: number, scale: number): Pt => {
+        const dx = x - st.tx, dy = y - st.ty;
+        const rx = dx * cosY - dy * sinY;
+        const ry = dx * sinY + dy * cosY;
+        return {
+          x: W / 2 + rx * scale,
+          y: H / 2 + (ry * sinP - z * cosP) * scale,
+          depth: ry * cosP + z * sinP,
+        };
+      };
+      // مقاس يلائم المكان كاملاً داخل اللوحة
+      const corners: [number, number, number][] = [
+        [0, 0, 0], [21.6, 0, 0], [21.6, 26, 0], [0, 26, 0], [9, 13, 3.4],
+      ];
+      const unit = corners.map(([x, y, z]) => rawProject(x, y, z, 1));
+      const bw = Math.max(...unit.map((p) => p.x)) - Math.min(...unit.map((p) => p.x));
+      const bh = Math.max(...unit.map((p) => p.y)) - Math.min(...unit.map((p) => p.y));
+      const fit = Math.min((W - 14) / Math.max(bw, 1), (H - 54) / Math.max(bh, 1));
+      const scale = fit * st.zoom;
+      const project = (x: number, y: number, z: number): Pt => rawProject(x, y, z, scale);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, "#33291f");
+      grad.addColorStop(0.55, "#241c15");
+      grad.addColorStop(1, "#1a140f");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      const poly = (pts: { x: number; y: number }[]) => {
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.closePath();
+      };
+
+      /* الأرضية: بلاط داكن مستطيل متعاقب كما في الصور */
+      type FloorTile = { pts: Pt[]; fill: string; depth: number };
+      const tiles: FloorTile[] = [];
+      const tileW = 0.92, tileD = 0.46;
+      for (let row = 0; row * tileD < 26; row++) {
+        const y0 = row * tileD;
+        const offset = row % 2 ? tileW / 2 : 0;
+        for (let col = -1; col * tileW < 18; col++) {
+          const x0 = col * tileW + offset;
+          if (x0 + tileW < 0 || x0 > 18) continue;
+          const cx0 = Math.max(0, x0), cx1 = Math.min(18, x0 + tileW);
+          const pts = [
+            project(cx0, y0, 0), project(cx1, y0, 0),
+            project(cx1, Math.min(26, y0 + tileD), 0), project(cx0, Math.min(26, y0 + tileD), 0),
+          ];
+          const seed = Math.abs(Math.sin(row * 127.1 + col * 311.7)) * 10;
+          tiles.push({
+            pts,
+            fill: FLOOR_TILES[Math.floor(seed) % FLOOR_TILES.length]!,
+            depth: pts.reduce((s, p) => s + p.depth, 0) / 4,
+          });
+        }
+      }
+      // أرضية خارجية أفتح
+      for (let row = 0; row * 0.92 < 26; row++) {
+        for (let col = 0; col < 4; col++) {
+          const x0 = 18 + col * 0.92, y0 = row * 0.92;
+          const pts = [
+            project(x0, y0, -0.01), project(x0 + 0.92, y0, -0.01),
+            project(x0 + 0.92, Math.min(26, y0 + 0.92), -0.01), project(x0, Math.min(26, y0 + 0.92), -0.01),
+          ];
+          tiles.push({ pts, fill: (row + col) % 2 ? "#5d5245" : "#655a4c", depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
+        }
+      }
+      tiles.sort((a, b2) => a.depth - b2.depth);
+      for (const tile of tiles) {
+        poly(tile.pts);
+        ctx.fillStyle = tile.fill;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(10,7,5,0.5)";
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      // حد الأرضية
+      poly([project(0, 0, 0.01), project(18, 0, 0.01), project(18, 26, 0.01), project(0, 26, 0.01)]);
+      ctx.strokeStyle = "rgba(240,199,94,0.35)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      /* ظلال ناعمة */
+      for (const sh of SHADOWS) {
+        const pts: { x: number; y: number }[] = [];
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          pts.push(project(sh.x + Math.cos(a) * sh.rx, sh.y + Math.sin(a) * sh.ry, 0.015));
+        }
+        poly(pts);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fill();
+      }
+
+      /* الأجسام */
+      type Face = {
+        pts: Pt[]; fill: string; depth: number; spotKey?: string;
+        alpha: number; tileFront?: boolean; glow?: boolean; noStroke?: boolean; top?: boolean;
+      };
+      const faces: Face[] = [];
+      const spotByKey = new Map(spotsRef.current.map((s) => [s.key, s]));
+      for (const box of SCENE) {
+        const spot = box.spotKey ? spotByKey.get(box.spotKey) : undefined;
+        if (box.spotKey && spot && !spot.active) continue;
+        const dim = spot?.booked ? 0.42 : 1;
+        const sel = Boolean(spot && spot.id === selectedRef.current);
+        const lift = sel ? 0.06 : 0;
+        // قصّ معماري: الجدار الواقع بين الكاميرا والداخل يُخفَّض ويُشفَّف
+        let boxH = box.h;
+        let boxAlpha = box.alpha ?? 1;
+        if (box.side) {
+          const outward = box.side === "S" ? [0, -1] : box.side === "N" ? [0, 1] : box.side === "W" ? [-1, 0] : [1, 0];
+          const facingCamera = outward[0]! * sinY + outward[1]! * cosY;
+          if (facingCamera > 0.18) {
+            if (box.z > 0.6) continue;
+            boxH = Math.min(boxH, 0.5);
+            boxAlpha = Math.min(boxAlpha, 0.2);
+          }
+        }
+        const z0 = box.z + lift, z1 = box.z + boxH + lift;
+        const hw = box.w / 2, hd = box.d / 2;
+        const corners2: [number, number][] = box.round
+          ? Array.from({ length: 14 }, (_, i) => {
+              const a = (i / 14) * Math.PI * 2;
+              return [box.x + Math.cos(a) * hw, box.y + Math.sin(a) * hd] as [number, number];
+            })
+          : [
+              [box.x - hw, box.y - hd], [box.x + hw, box.y - hd],
+              [box.x + hw, box.y + hd], [box.x - hw, box.y + hd],
+            ];
+        const top = corners2.map(([x, y]) => project(x, y, z1));
+        const bot = corners2.map(([x, y]) => project(x, y, z0));
+        faces.push({
+          pts: top, depth: top.reduce((s, p) => s + p.depth, 0) / top.length,
+          spotKey: box.spotKey, alpha: boxAlpha, glow: box.glow, noStroke: box.noStroke, top: true,
+          fill: box.glow ? box.color : shade(box.color, (sel ? 1.3 : 1.16) * dim),
+        });
+        for (let i = 0; i < corners2.length; i++) {
+          const j = (i + 1) % corners2.length;
+          const a = corners2[i]!, c = corners2[j]!;
+          const mx = (a[0] + c[0]) / 2 - box.x, my = (a[1] + c[1]) / 2 - box.y;
+          const facing = mx * -sinY + my * cosY;
+          if (!box.round && facing <= 0.005 && boxAlpha >= 1) continue;
+          if (box.round && facing <= -0.03) continue;
+          const pts = [bot[i]!, bot[j]!, top[j]!, top[i]!];
+          const light = box.glow ? 1 : 0.66 + Math.max(0, facing) * 0.42;
+          faces.push({
+            pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4,
+            spotKey: box.spotKey, alpha: boxAlpha, tileFront: box.tileFront,
+            glow: box.glow, noStroke: box.noStroke,
+            fill: box.glow ? box.color : shade(box.color, light * dim * (sel ? 1.22 : 1)),
+          });
+        }
+      }
+      faces.sort((a, b2) => a.depth - b2.depth);
+      hitPolys = [];
+      for (const face of faces) {
+        poly(face.pts);
+        ctx.globalAlpha = face.alpha;
+        if (face.glow) {
+          ctx.shadowColor = "rgba(255,214,140,0.85)";
+          ctx.shadowBlur = 14;
+        }
+        ctx.fillStyle = face.fill;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        if (!face.noStroke) {
+          ctx.globalAlpha = Math.min(1, face.alpha + 0.2);
+          ctx.strokeStyle = "rgba(10,7,5,0.38)";
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        if (face.tileFront && !face.top) {
+          ctx.save();
+          poly(face.pts);
+          ctx.clip();
+          ctx.strokeStyle = "rgba(190,195,200,0.4)";
+          ctx.lineWidth = 1;
+          const xs = face.pts.map((p) => p.x), ys = face.pts.map((p) => p.y);
+          const minX = Math.min(...xs), maxX = Math.max(...xs);
+          const minY = Math.min(...ys), maxY = Math.max(...ys);
+          const step = Math.max(7, scale * 0.34);
+          for (let gx = minX; gx < maxX; gx += step) {
+            ctx.beginPath(); ctx.moveTo(gx, minY); ctx.lineTo(gx, maxY); ctx.stroke();
+          }
+          for (let gy = minY; gy < maxY; gy += step) {
+            ctx.beginPath(); ctx.moveTo(minX, gy); ctx.lineTo(maxX, gy); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        if (face.spotKey) hitPolys.push({ spotKey: face.spotKey, pts: face.pts });
+      }
+
+      /* تسميات المناطق */
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const zone of ZONE_LABELS) {
+        const p = project(zone.x, zone.y, zone.z);
+        if (p.x < -60 || p.x > W + 60 || p.y < -20 || p.y > H + 20) continue;
+        const label = langRef.current === "ar" ? zone.ar : zone.en;
+        ctx.font = `bold ${W < 520 ? 10.5 : 12}px system-ui, sans-serif`;
+        const tw = ctx.measureText(label).width + 18;
+        const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
+        const ly = Math.min(Math.max(p.y, 16), H - 44);
+        ctx.fillStyle = "rgba(16,12,9,0.82)";
+        ctx.beginPath();
+        ctx.roundRect(lx - tw / 2, ly - 11, tw, 22, 11);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(240,199,94,0.45)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#f3e9d2";
+        ctx.fillText(label, lx, ly + 0.5);
+      }
+
+      /* دبابيس الأماكن: الرقم هو السعة */
+      pinHits = [];
+      for (const spot of spotsRef.current) {
+        if (!spot.active) continue;
+        const pos = PIN_POS[spot.key];
+        if (!pos) continue;
+        const p = project(pos.x, pos.y, pos.z);
+        const sel = spot.id === selectedRef.current;
+        if (sel) {
+          const ring: { x: number; y: number }[] = [];
+          for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * Math.PI * 2;
+            ring.push(project(pos.x + Math.cos(a) * 1.35, pos.y + Math.sin(a) * 1.35, 0.03));
+          }
+          poly(ring);
+          ctx.strokeStyle = "#f0c75e";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillStyle = "rgba(240,199,94,0.14)";
+          ctx.fill();
+        }
+        pinHits.push({ spotKey: spot.key, x: p.x, y: p.y });
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, sel ? 13 : 10.5, 0, Math.PI * 2);
+        ctx.fillStyle = spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 6;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "rgba(255,250,240,0.96)";
+        ctx.stroke();
+        ctx.fillStyle = "#fffaf0";
+        ctx.font = `bold ${sel ? 12 : 11}px system-ui, sans-serif`;
+        ctx.fillText(spot.booked ? "×" : sel ? "✓" : String(spot.capacity), p.x, p.y + 0.5);
+        if (sel) {
+          ctx.font = "bold 13px system-ui, sans-serif";
+          const label = `${spot.label} · ${langRef.current === "ar" ? `يسع ${spot.capacity}` : `seats ${spot.capacity}`}`;
+          const tw = ctx.measureText(label).width + 20;
+          const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
+          ctx.fillStyle = "rgba(20,16,13,0.94)";
+          ctx.beginPath();
+          ctx.roundRect(lx - tw / 2, p.y - 46, tw, 26, 13);
+          ctx.fill();
+          ctx.fillStyle = "#f0c75e";
+          ctx.fillText(label, lx, p.y - 32.5);
+        }
+      }
+    };
+    const draw = () => {
+      try {
+        drawInner();
+      } catch {
+        stateRef.current = { ...PRESETS[0]!.view };
+        try { drawInner(); } catch { /* اللوحة تبقى بخلفيتها وأزرار العروض تعمل */ }
+      }
+    };
+    const ensure = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    drawRef.current = ensure;
+
+    const animateTo = (view: ViewState) => {
+      if (reduced) {
+        stateRef.current = { ...view };
+        ensure();
+        return;
+      }
+      const from = { ...stateRef.current };
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - t0) / 750);
+        const e = 1 - Math.pow(1 - t, 3);
+        stateRef.current = {
+          yaw: from.yaw + (view.yaw - from.yaw) * e,
+          pitch: from.pitch + (view.pitch - from.pitch) * e,
+          zoom: from.zoom + (view.zoom - from.zoom) * e,
+          tx: from.tx + (view.tx - from.tx) * e,
+          ty: from.ty + (view.ty - from.ty) * e,
+        };
+        draw();
+        if (t < 1) animRaf = requestAnimationFrame(tick);
+      };
+      if (animRaf) cancelAnimationFrame(animRaf);
+      animRaf = requestAnimationFrame(tick);
+    };
+    animateRef.current = animateTo;
+
+    if (!reduced) {
+      const target = { ...stateRef.current };
+      stateRef.current = { ...target, yaw: target.yaw - 0.4, zoom: 0.92 };
+      animateTo(target);
+    } else {
+      ensure();
+    }
+
+    const ro = new ResizeObserver(ensure);
+    ro.observe(canvas);
+    // إعادة رسم عند دخول اللوحة الشاشة: تغيير الحجم أثناء التمرير قد يمسحها
+    let visibleTimer = 0;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (visible) {
+          ensure();
+          if (!visibleTimer) visibleTimer = window.setInterval(ensure, 1600);
+        } else if (visibleTimer) {
+          window.clearInterval(visibleTimer);
+          visibleTimer = 0;
+        }
+      },
+      { threshold: 0.05 },
+    );
+    io.observe(canvas);
+
+    const pointers = new Map<number, { x: number; y: number }>();
+    let lastPinch = 0;
+    let downAt = 0;
+    let downPos = { x: 0, y: 0 };
+    let moved = 0;
+
+    const hitTest = (px: number, py: number): PlanSpot | undefined => {
+      for (const pin of pinHits) {
+        if (Math.hypot(px - pin.x, py - pin.y) <= 17) {
+          const spot = spotsRef.current.find((s) => s.key === pin.spotKey && s.active && !s.booked);
+          if (spot) return spot;
+        }
+      }
+      for (let i = hitPolys.length - 1; i >= 0; i--) {
+        const polyHit = hitPolys[i]!;
+        let inside = false;
+        const pts = polyHit.pts;
+        for (let a = 0, bIdx = pts.length - 1; a < pts.length; bIdx = a++) {
+          const pa = pts[a]!, pb = pts[bIdx]!;
+          if ((pa.y > py) !== (pb.y > py) && px < ((pb.x - pa.x) * (py - pa.y)) / (pb.y - pa.y) + pa.x) {
+            inside = !inside;
+          }
+        }
+        if (inside) {
+          return spotsRef.current.find((s) => s.key === polyHit.spotKey && s.active && !s.booked);
+        }
+      }
+      return undefined;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        downAt = performance.now();
+        downPos = { x: e.clientX, y: e.clientY };
+        moved = 0;
+      }
+      if (pointers.size === 2) {
+        const [a, b2] = [...pointers.values()];
+        lastPinch = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) {
+        if (e.pointerType === "mouse") {
+          const rect = canvas.getBoundingClientRect();
+          canvas.style.cursor = hitTest(e.clientX - rect.left, e.clientY - rect.top) ? "pointer" : "grab";
+        }
+        return;
+      }
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved += Math.abs(dx) + Math.abs(dy);
+      const st = stateRef.current;
+      if (pointers.size === 2) {
+        const [a, b2] = [...pointers.values()];
+        const dist = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
+        if (lastPinch > 0) st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * (dist / lastPinch)));
+        lastPinch = dist;
+      } else if (e.shiftKey) {
+        const k = 14 / Math.max(st.zoom, 0.6);
+        st.tx = Math.min(20, Math.max(-2, st.tx - dx / k));
+        st.ty = Math.min(28, Math.max(-2, st.ty - dy / k));
+      } else {
+        // اتجاه طبيعي مع اليد: في الإسقاط الحالي زيادة yaw تحرّك واجهة
+        // النموذج يساراً، لذا ننقصها عند السحب يميناً ليدور مع يدك يميناً،
+        // والعكس عند السحب يساراً.
+        st.yaw -= dx * 0.0075;
+        st.pitch = Math.min(1.28, Math.max(0.42, st.pitch + dy * 0.0045));
+      }
+      ensure();
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      const quick = performance.now() - downAt < 500;
+      const still = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 8 && moved < 16;
+      if (quick && still && pointers.size === 0) {
+        const rect = canvas.getBoundingClientRect();
+        const spot = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+        if (spot) onSelectRef.current(spot);
+      }
+      ensure();
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const st = stateRef.current;
+      st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * (e.deltaY < 0 ? 1.09 : 0.92)));
+      ensure();
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      if (animRaf) cancelAnimationFrame(animRaf);
+      ro.disconnect();
+      io.disconnect();
+      if (visibleTimer) window.clearInterval(visibleTimer);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
+  useEffect(() => {
+    drawRef.current();
+  }, [spots, selectedId, lang]);
+
+  const zoomBy = (f: number) => {
+    const st = stateRef.current;
+    st.zoom = Math.min(3.2, Math.max(0.6, st.zoom * f));
+    drawRef.current();
+  };
+
+  return (
+    <div className="relative overflow-hidden rounded-[1.8rem] ring-1 ring-black/30">
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label={lang === "ar"
+          ? "نموذج هندسي تفاعلي لمكان Welo كاملاً: بار القهوة ومكان التحضير، كراسي النافذة الخمسة، البنش الأسود، جلسات الكنب، الطاولة الجماعية والكنب الكريمي. اسحب للتدوير وقرّب بإصبعين واضغط على الكنب أو الكرسي أو الطاولة لاختياره، والرقم على كل مكان هو عدد مقاعده"
+          : "Interactive architectural model of the whole Welo place: coffee bar and brew station, five window chairs, black bench, sofa lounges, communal table and cream sofa. Drag to rotate, pinch to zoom, tap a sofa, chair or table to choose it; the number on each spot is its seat count"}
+        className="block h-[540px] w-full cursor-grab touch-none active:cursor-grabbing sm:h-[620px]"
+      />
+      <div className="absolute inset-x-3 top-3 flex flex-wrap gap-1.5">
+        {PRESETS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={preset === item.key}
+            onClick={() => {
+              setPreset(item.key);
+              animateRef.current({ ...item.view });
+            }}
+            className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold backdrop-blur transition active:scale-95 ${
+              preset === item.key
+                ? "bg-[#d97706] text-white shadow"
+                : "bg-black/55 text-[#f7f1e3] hover:bg-black/75"
+            }`}
+          >
+            {lang === "ar" ? item.ar : item.en}
+          </button>
+        ))}
+      </div>
+      <div className="absolute end-3 top-16 flex flex-col gap-2">
+        <button type="button" aria-label={lang === "ar" ? "تقريب النموذج" : "Zoom in"} onClick={() => zoomBy(1.22)}
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-xl font-bold text-white backdrop-blur transition active:scale-90">+</button>
+        <button type="button" aria-label={lang === "ar" ? "إبعاد النموذج" : "Zoom out"} onClick={() => zoomBy(0.82)}
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-xl font-bold text-white backdrop-blur transition active:scale-90">−</button>
+        <button type="button" aria-label={lang === "ar" ? "إعادة ضبط النموذج" : "Reset view"}
+          onClick={() => { setPreset("all"); animateRef.current({ ...PRESETS[0]!.view }); }}
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-sm font-bold text-white backdrop-blur transition active:scale-90">⌂</button>
+      </div>
+      <p className="pointer-events-none absolute inset-x-3 bottom-3 rounded-full bg-black/60 px-4 py-2 text-center text-[13px] font-semibold text-[#f7f1e3] backdrop-blur">
+        {lang === "ar"
+          ? "الرقم على كل مكان = عدد مقاعده · اسحب للتدوير · قرّب بإصبعين · اضغط الكنب أو الكرسي أو الطاولة لاختياره"
+          : "The number on each spot is its seat count · drag to rotate · pinch to zoom · tap to choose"}
+      </p>
+    </div>
+  );
+}
