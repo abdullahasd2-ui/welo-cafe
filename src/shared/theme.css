@@ -32,7 +32,7 @@
   --text: #1d150e;
   --dim: #6d5b45;
   --border: #e0cfb0;
-  --accent: #96600a;
+  --accent: #8a5608;
   --on-accent: #fff8ec;
   --deep: #14100d;
   --deep-2: #211a14;
@@ -75,7 +75,7 @@
   --text: #1d150e;
   --dim: #6d5b45;
   --border: #e0cfb0;
-  --accent: #96600a;
+  --accent: #8a5608;
   --on-accent: #fff8ec;
 }
 
@@ -403,9 +403,22 @@ body::after {
 }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* أهداف لمس مريحة في موقع الزبائن (آيفون أولاً) */
-.welo-customer button { min-height: 2.75rem; }
-.welo-customer input, .welo-customer select { min-height: 3rem; }
+/* أهداف لمس مريحة في موقع الزبائن (آيفون أولاً): 44px على الأقل */
+.welo-customer button { min-height: 2.75rem; min-width: 2.75rem; }
+.welo-customer a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.welo-customer a:active { transform: scale(0.97); }
+/* خط الإدخال 16px على الأقل حتى لا يكبّر iOS الصفحة عند التركيز */
+.welo-customer input, .welo-customer select, .welo-customer textarea {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+/* لا انزلاق أفقي عند 375/768/1024 (clip يحافظ على sticky) */
+html, body { overflow-x: clip; }
+/* صفوف شرائح قابلة للتمرير أفقياً بلا شريط تمرير ظاهر */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* شريط تصنيفات المنيو يلتصق تحت الترويسة مع مراعاة منطقة الأمان */
+.sticky-under-header { top: calc(env(safe-area-inset-top) + 4.25rem); }
 
 /* زر ذهبي رئيسي */
 .btn-gold {

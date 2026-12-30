@@ -16,6 +16,7 @@ import {
   Crown,
   Home,
   Instagram,
+  Loader2,
   MapPin,
   MessageCircle,
   Minus,
@@ -123,7 +124,7 @@ const STR = {
     checkoutBtn: "إتمام الطلب",
     errPickItem: "اختر صنفاً واحداً على الأقل من المنيو",
     errName: "اكتب اسمك عشان نناديك إذا جهز الطلب",
-    errPhone: "اكتب رقم جوال صحيح",
+    errPhone: "اكتب رقم جوال سعودي صحيح يبدأ بـ 05 ويتكوّن من 10 أرقام، مثال: 05xxxxxxxx",
     errOrder: "تعذّر إرسال الطلب",
     orderDoneTitle: "وصل طلبك يا هلا",
     orderDone: (code: string, total: ReactNode) => (<>رقم طلبك {code} وإجماليه {total}، والدفع عند الاستلام فقط. طلبك وصل للإدارة وحالته تحت تتحدث لحظياً — القبول ووقت التحضير والجاهزية تظهر لك هنا.</>),
@@ -139,6 +140,16 @@ const STR = {
     moodSweet: "حلو وكريمي", moodFresh: "منعش وبارد",
     moodStrong: "قوي ومركّز", moodDessert: "حلا يذوب",
     close: "إغلاق", dragSheet: "اسحب للإغلاق",
+    navLabel: "التنقّل الرئيسي", requiredWord: "مطلوب",
+    browseMenu: "تصفّح المنيو واختر منتجاتك",
+    phoneHint: "مثال: 05xxxxxxxx — وتقبل أيضاً صيغة ‎+9665xxxxxxxx",
+    errTimePast: "هذا الوقت مضى — اختر وقتاً لاحقاً اليوم، أو اختر «بكرا»",
+    errSpotGone: "المكان اللي اخترته صار محجوزاً أو موقوفاً — اختر مكاناً آخر متاحاً",
+    orderCode: "رقم طلبك", keepCode: "احتفظ بالرقم واذكره عند الاستلام",
+    trackStep: "تابع حالة طلبك تحت — القبول والتحضير والجاهزية تتحدث لحظياً هنا",
+    progressItems: "منتجاتك", progressBasket: "سلّتك · محلي/سفري", progressSpot: "مكانك",
+    progressDetails: "بياناتك", progressSend: "إرسال",
+    stepCurrent: "الخطوة الحالية", stepDone: "تمت",
     sheetNote: "صورة واضحة للمنتج كما يصلك قبل ما تطلب.",
   },
   en: {
@@ -193,7 +204,7 @@ const STR = {
     checkoutBtn: "Checkout",
     errPickItem: "Choose at least one item from the menu",
     errName: "Write your name so we can call you when it's ready",
-    errPhone: "Write a valid mobile number",
+    errPhone: "Write a valid Saudi mobile starting with 05 (10 digits), e.g. 05xxxxxxxx",
     errOrder: "Could not send the order",
     orderDoneTitle: "Your order is in — welcome",
     orderDone: (code: string, total: ReactNode) => (<>Your order number is {code}, total {total}, payment on pickup only. Your order reached our team and its status updates live below — acceptance, prep time and readiness appear here.</>),
@@ -209,6 +220,16 @@ const STR = {
     moodSweet: "Sweet & creamy", moodFresh: "Fresh & cold",
     moodStrong: "Strong & focused", moodDessert: "Melting dessert",
     close: "Close", dragSheet: "Drag to close",
+    navLabel: "Main navigation", requiredWord: "required",
+    browseMenu: "Browse the menu and pick your items",
+    phoneHint: "Example: 05xxxxxxxx — +9665xxxxxxxx also works",
+    errTimePast: "That time has passed — pick a later time today, or choose Tomorrow",
+    errSpotGone: "The spot you picked is now booked or unavailable — choose another available spot",
+    orderCode: "Your order number", keepCode: "Keep this number and mention it on pickup",
+    trackStep: "Track your order below — acceptance, prep and readiness update live here",
+    progressItems: "Items", progressBasket: "Basket · dine-in/takeaway", progressSpot: "Your seat",
+    progressDetails: "Your details", progressSend: "Send",
+    stepCurrent: "current step", stepDone: "done",
     sheetNote: "A clear photo of the product as it reaches you.",
   },
 };
@@ -304,14 +325,63 @@ function nextDineInSlot(): { date: string; time: string } {
 }
 
 const inputCls =
-  "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] shadow-[inset_0_2px_6px_rgba(24,14,4,0.06)] outline-none transition-all duration-300 placeholder:text-[var(--dim)]/70 focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
+  "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] shadow-[inset_0_2px_6px_rgba(24,14,4,0.06)] outline-none transition-all duration-300 placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
+const inputErrCls = " border-red-500 focus:border-red-500 focus:ring-red-500/15";
+
+/**
+ * تطبيع رقم جوال سعودي: يقبل 05xxxxxxxx و5xxxxxxxx و+9665xxxxxxxx
+ * و009665xxxxxxxx، مع مسافات أو شرطات أو أرقام عربية مشرقية،
+ * ويعيد الصيغة المحلية 05xxxxxxxx أو null إن لم يكن جوالاً سعودياً.
+ */
+function normalizeSaudiPhone(raw: string): string | null {
+  const western = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  let digits = western.replace(/[^0-9]/g, "");
+  if (digits.startsWith("00966")) digits = digits.slice(5);
+  else if (digits.startsWith("966")) digits = digits.slice(3);
+  if (/^5\d{8}$/.test(digits)) digits = `0${digits}`;
+  return /^05\d{8}$/.test(digits) ? digits : null;
+}
+
+/** هل مضى وقت المحلي المختار بتوقيت الرياض؟ (اليوم/بكرا فقط) */
+function isPastDineSlot(date: string, time: string): boolean {
+  const now = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date());
+  const get = (type: string) => now.find((part) => part.type === type)?.value ?? "00";
+  const today = `${get("year")}-${get("month")}-${get("day")}`;
+  const nowTime = `${String(Number(get("hour")) % 24).padStart(2, "0")}:${get("minute")}`;
+  return date < today || (date === today && time <= nowTime);
+}
 const labelCls = "mb-1.5 block text-sm font-bold text-[var(--text)]";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({
+  label, htmlFor, required = false, requiredWord, hint, hintId, error, errorId, children,
+}: {
+  label: string; htmlFor?: string; required?: boolean; requiredWord?: string;
+  hint?: string; hintId?: string; error?: string; errorId?: string; children: ReactNode;
+}) {
   return (
     <div>
-      <span className={labelCls}>{label}</span>
+      <label htmlFor={htmlFor} className={labelCls}>
+        {label}
+        {required ? (
+          <>
+            <span aria-hidden className="text-red-600 dark:text-red-400"> *</span>
+            <span className="sr-only"> ({requiredWord})</span>
+          </>
+        ) : null}
+      </label>
       {children}
+      {hint && !error ? (
+        <p id={hintId} className="mt-1.5 text-sm leading-6 text-[var(--dim)]">{hint}</p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="mt-1.5 text-sm font-bold leading-6 text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -590,6 +660,74 @@ function Steps({ items }: { items: { title: string; text: string }[] }) {
 }
 
 
+/**
+ * مؤشر تقدم الطلب داخل إتمام الطلب: منتجاتك ← سلّتك/محلي-سفري ←
+ * مكانك (إن محلي) ← بياناتك ← إرسال. بسيط: نقاط مرقمة وخط وصل،
+ * والخطوة الحالية هي أول خطوة لم تكتمل.
+ */
+function OrderProgress({
+  lang, fulfillment, hasItems, spotChosen, detailsDone,
+}: {
+  lang: Lang; fulfillment: "pickup" | "dine_in";
+  hasItems: boolean; spotChosen: boolean; detailsDone: boolean;
+}) {
+  const t = STR[lang];
+  const steps = [
+    { label: t.progressItems, done: hasItems },
+    { label: t.progressBasket, done: hasItems },
+    ...(fulfillment === "dine_in" ? [{ label: t.progressSpot, done: spotChosen }] : []),
+    { label: t.progressDetails, done: detailsDone },
+    { label: t.progressSend, done: false },
+  ];
+  const current = steps.findIndex((step) => !step.done);
+  return (
+    <ol aria-label={t.checkout} className="mt-5 flex items-start">
+      {steps.map((step, i) => {
+        const state = step.done ? "done" : i === current ? "current" : "todo";
+        return (
+          <li
+            key={step.label}
+            aria-current={state === "current" ? "step" : undefined}
+            className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center"
+          >
+            {i > 0 ? (
+              <span
+                aria-hidden
+                className={`absolute top-[17px] h-[3px] w-full rounded-full ${
+                  steps[i - 1]!.done ? "bg-gradient-to-l from-[#f0c75e] to-[#d97706]" : "bg-[var(--surface-2)]"
+                }`}
+                style={{ insetInlineStart: "-50%" }}
+              />
+            ) : null}
+            <span
+              aria-hidden
+              className={`font-price relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ring-4 ring-[var(--surface)] transition-all duration-500 ${
+                state === "done"
+                  ? "btn-gold"
+                  : state === "current"
+                    ? "border-2 border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)] shadow-[0_0_0_4px_rgba(217,119,6,0.18)]"
+                    : "bg-[var(--surface-2)] text-[var(--dim)]"
+              }`}
+            >
+              {state === "done" ? <Check size={16} /> : i + 1}
+            </span>
+            <span
+              className={`w-full px-0.5 text-[11px] font-bold leading-4 sm:text-xs ${
+                state === "todo" ? "text-[var(--dim)]" : "text-[var(--text)]"
+              }`}
+            >
+              {step.label}
+              <span className="sr-only">
+                {state === "done" ? ` — ${t.stepDone}` : state === "current" ? ` — ${t.stepCurrent}` : ""}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** روابط تواصلنا — قسم منفصل في آخر الصفحة تماماً. */
 function ContactFooter({ lang }: { lang: Lang }) {
   const t = STR[lang];
@@ -696,7 +834,7 @@ function ScrollChrome({ lang }: { lang: Lang }) {
           type="button"
           aria-label={STR[lang].backToTop}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="animate-pop fixed bottom-safe-offset-24 end-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#f0c75e]/40 bg-[var(--deep)]/92 text-[#f0c75e] shadow-xl backdrop-blur transition-all duration-300 hover:-translate-y-0.5 active:scale-90 sm:bottom-6"
+          className="animate-pop fixed bottom-[calc(env(safe-area-inset-bottom)+9.25rem)] end-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#f0c75e]/40 bg-[var(--deep)]/92 text-[#f0c75e] shadow-xl backdrop-blur transition-all duration-300 hover:-translate-y-0.5 active:scale-90 sm:bottom-6"
         >
           <ArrowUp size={20} />
         </button>
@@ -753,7 +891,7 @@ export function App() {
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="welo-customer min-h-screen text-[var(--text)]">
       <ScrollChrome lang={lang} />
       <header className="sticky top-0 z-40 border-b border-[var(--accent)]/20 bg-[var(--bg)]/82 pt-safe shadow-[0_10px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
           <button
             type="button"
             onClick={() => setView("home")}
@@ -763,13 +901,13 @@ export function App() {
             <img
               src={logoImg}
               alt={t.logoAlt}
-              className="h-11 w-11 rounded-full object-cover shadow ring-2 ring-[var(--accent)]/45"
+              className="h-10 w-10 shrink-0 rounded-full object-cover shadow ring-2 ring-[var(--accent)]/45 sm:h-11 sm:w-11"
             />
-            <span dir="ltr" className="font-brand gold-text text-[1.85rem] leading-none">
+            <span dir="ltr" className="font-brand gold-text text-2xl leading-none min-[420px]:text-[1.85rem]">
               Welo
             </span>
           </button>
-          <nav aria-label={t.home} className="glass hidden items-center gap-1 rounded-full p-1 sm:flex">
+          <nav aria-label={t.navLabel} className="glass hidden items-center gap-1 rounded-full p-1 sm:flex">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
@@ -786,7 +924,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -796,7 +934,7 @@ export function App() {
                   : lang === "ar" ? "التبديل للوضع الليلي" : "Switch to dark mode"
               }
               aria-pressed={theme === "light"}
-              className="glass flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
+              className="glass flex min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95 sm:px-3.5"
             >
               <span key={theme} className="animate-theme-spin inline-flex">{theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}</span>
               <span className="hidden sm:inline">
@@ -809,26 +947,26 @@ export function App() {
               type="button"
               onClick={() => setLang(lang === "ar" ? "en" : "ar")}
               aria-label={lang === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-              className="glass rounded-full px-4 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
+              className="glass min-w-11 rounded-full px-2.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95 sm:px-4"
             >
               {t.langToggle}
             </button>
           <a
             href={PHONE_TEL}
             aria-label={`${t.call} Welo ${PHONE_DISPLAY}`}
-            className="glass flex min-h-11 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95"
+            className="glass flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2.5 py-2 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95 sm:px-3.5"
           >
             <Phone size={16} />
             <span dir="ltr" className="hidden md:inline">
               {PHONE_DISPLAY}
             </span>
-            <span className="md:hidden">{t.call}</span>
+            <span className="hidden min-[420px]:inline md:hidden">{t.call}</span>
           </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-32 sm:px-6 sm:pb-20">
+      <main className="mx-auto max-w-6xl px-4 pb-[calc(11.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-28">
         <div key={view} className="animate-page-in">
         {view === "home" && (
           <HomeView
@@ -848,7 +986,7 @@ export function App() {
       </main>
 
       <nav
-        aria-label={t.home}
+        aria-label={t.navLabel}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--accent)]/25 bg-[var(--surface)]/88 pb-safe shadow-[0_-12px_34px_rgba(24,14,4,0.16)] backdrop-blur-xl sm:hidden"
       >
         <div className="flex">
@@ -858,7 +996,7 @@ export function App() {
               type="button"
               onClick={() => setView(tab.key)}
               aria-current={view === tab.key ? "page" : undefined}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-bold transition-colors duration-300 active:scale-95 ${
+              className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[13px] font-bold transition-colors duration-300 active:scale-95 ${
                 view === tab.key ? "text-[var(--accent)]" : "text-[var(--dim)]"
               }`}
             >
@@ -1649,7 +1787,7 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
           : 0;
   if (data?.status === "rejected" || data?.status === "cancelled") {
     return (
-      <div className="mx-auto mt-6 max-w-md rounded-3xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
+      <div role="alert" className="mx-auto mt-6 max-w-md rounded-3xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
         <p className="font-bold">
           {lang === "ar"
             ? data.status === "rejected" ? "نعتذر، تعذّر قبول الطلب" : "تم إلغاء الطلب"
@@ -1669,7 +1807,7 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
           />
         </div>
         {steps.map((label, i) => (
-          <div key={label} className="flex flex-1 flex-col items-center gap-2 text-center">
+          <div key={label} aria-current={i === stepIndex ? "step" : undefined} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
             <span
               className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full font-bold ring-4 ring-[var(--surface)] transition-all duration-500 ${
                 i <= stepIndex
@@ -1679,7 +1817,7 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
             >
               {i < stepIndex ? <Check size={17} /> : i + 1}
             </span>
-            <span className={`text-xs font-semibold ${i <= stepIndex ? "" : "text-[var(--dim)]"}`}>
+            <span className={`text-[13px] font-semibold leading-5 ${i <= stepIndex ? "" : "text-[var(--dim)]"}`}>
               {label}
             </span>
           </div>
@@ -1692,7 +1830,7 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
             : `Dine-in — your seat: ${data.spotLabel}, on ${data.date} at ${timeLabel(data.time, lang)}`}
         </p>
       ) : null}
-      <p className="mt-4 font-semibold text-[var(--accent)]">
+      <p aria-live="polite" className="mt-4 font-semibold leading-7 text-[var(--accent)]">
         {data?.status === "ready"
           ? dineIn
             ? lang === "ar"
@@ -1737,7 +1875,14 @@ function MenuView({
   const [dineGuests, setDineGuests] = useState(2);
   const [selectedSpot, setSelectedSpot] = useState<PlanSpot | null>(null);
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState("");
+  // أخطاء بجانب كل حقل بلغة بسيطة، وخطأ عام لتعذّر الإرسال فقط
+  const [fieldErrors, setFieldErrors] = useState<{
+    cart?: string; name?: string; phone?: string; spot?: string; time?: string;
+  }>({});
+  const [formError, setFormError] = useState("");
+  const submittingRef = useRef(false);
+  const clearFieldError = (key: keyof typeof fieldErrors) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   const [done, setDone] = useState<{
     code: string; totalHalalas: number; spotLabel: string;
     date: string; time: string; guests: number | null; reservationCode: string;
@@ -1834,7 +1979,10 @@ function MenuView({
   useEffect(() => {
     if (!selectedSpot || !dineSpotsQuery.data) return;
     const current = dineSpots.find((spot) => spot.id === selectedSpot.id);
-    if (!current || current.booked || !current.active) setSelectedSpot(null);
+    if (!current || current.booked || !current.active) {
+      setSelectedSpot(null);
+      if (current) setFieldErrors((prev) => ({ ...prev, spot: t.errSpotGone }));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dineSpotsQuery.data]);
 
@@ -1842,7 +1990,7 @@ function MenuView({
     mutationFn: () =>
       api.placeOrder({
         customerName: name.trim(),
-        phone: phone.trim(),
+        phone: normalizeSaudiPhone(phone) ?? phone.trim(),
         fulfillment,
         notes: notes.trim(),
         spotId: fulfillment === "dine_in" ? selectedSpot?.id : undefined,
@@ -1855,40 +2003,58 @@ function MenuView({
         })),
       }),
     onSuccess: (result) => {
+      submittingRef.current = false;
       setDone(result);
       setCart({});
-      setError("");
+      setFieldErrors({});
+      setFormError("");
       void queryClient.invalidateQueries({ queryKey: ["home"] });
     },
-    onError: (err) => setError(lang === "ar" && err instanceof Error ? err.message : t.errOrder),
+    onError: (err) => {
+      submittingRef.current = false;
+      setFormError(lang === "ar" && err instanceof Error ? err.message : t.errOrder);
+    },
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (soldOutLines.length > 0) {
-      setError(t.soldOutCart);
+    if (submittingRef.current || order.isPending) return;
+    const errors: typeof fieldErrors = {};
+    if (soldOutLines.length > 0) errors.cart = t.soldOutCart;
+    else if (cartLines.length === 0) errors.cart = t.errPickItem;
+    if (fulfillment === "dine_in") {
+      if (isPastDineSlot(dineDate, dineTime)) errors.time = t.errTimePast;
+      if (!selectedSpot || selectedSpot.booked || !selectedSpot.active) errors.spot = t.errSpot;
+    }
+    if (!name.trim()) errors.name = t.errName;
+    if (!normalizeSaudiPhone(phone)) errors.phone = t.errPhone;
+    setFieldErrors(errors);
+    setFormError("");
+    const firstInvalid = errors.cart
+      ? "checkout-cart"
+      : errors.time
+        ? "dine-time"
+        : errors.spot
+          ? "dine-in-spots"
+          : errors.name
+            ? "checkout-name"
+            : errors.phone
+              ? "checkout-phone"
+              : null;
+    if (firstInvalid) {
+      const el = document.getElementById(firstInvalid);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      window.setTimeout(() => el?.focus({ preventScroll: true }), 350);
       return;
     }
-    if (cartLines.length === 0) {
-      setError(t.errPickItem);
-      return;
-    }
-    if (!name.trim()) {
-      setError(t.errName);
-      return;
-    }
-    if (phone.trim().length < 9) {
-      setError(t.errPhone);
-      return;
-    }
-    if (fulfillment === "dine_in" && (!selectedSpot || selectedSpot.booked || !selectedSpot.active)) {
-      setError(t.errSpot);
-      document.getElementById("dine-in-spots")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    setError("");
+    submittingRef.current = true;
     order.mutate();
   }
+
+  // نجاح الطلب: نرجع لأعلى الصفحة حتى يرى الزبون رقمه وخطوته التالية
+  useEffect(() => {
+    if (done) window.scrollTo({ top: 0, behavior: "auto" });
+  }, [done]);
 
   if (done) {
     return (
@@ -1898,9 +2064,18 @@ function MenuView({
         </span>
         <div aria-hidden className="ornament mt-7"><span /></div>
         <h2 className="font-display mt-4 text-4xl font-bold sm:text-5xl">{t.orderDoneTitle}</h2>
-        <p className="mt-3 leading-7 text-[var(--dim)]">
-          {t.orderDone(done.code, <Price halalas={done.totalHalalas} lang={lang} />)}
-        </p>
+        <div className="premium-card mx-auto mt-6 max-w-md rounded-[1.8rem] border-dashed p-6">
+          <p className="text-sm font-bold text-[var(--dim)]">{t.orderCode}</p>
+          <p dir="ltr" className="font-price gold-text mt-1 text-6xl font-bold leading-tight tracking-[0.08em]">
+            {done.code}
+          </p>
+          <p className="mt-1 text-sm font-semibold text-[var(--dim)]">{t.keepCode}</p>
+          <p className="mt-4 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface-2)]/70 px-4 py-3 font-bold text-[var(--accent)]">
+            <ShoppingBag size={18} aria-hidden /> {t.payOnPickup} —{" "}
+            <span className="font-price text-xl"><Price halalas={done.totalHalalas} lang={lang} /></span>
+          </p>
+          <p className="mt-3 leading-7 text-[var(--dim)]">{t.trackStep}</p>
+        </div>
         {done.spotLabel ? (
           <p className="mx-auto mt-4 max-w-md rounded-3xl border border-emerald-300 bg-emerald-50 p-5 font-bold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
             {lang === "ar"
@@ -1942,26 +2117,26 @@ function MenuView({
           <p className="mt-3 max-w-xl text-[1.05rem] leading-8 text-[#f3e9d2]">{t.menuSub}</p>
         </div>
       </div>
-      <div className="mt-4">
+      <div id="menu-start" className="mt-4 scroll-mt-28">
         <Steps items={t.orderSteps} />
       </div>
 
       {categories.length > 0 ? (
-        <nav aria-label={t.menuTitle} className="sticky top-[69px] z-30 -mx-4 mt-6 border-b border-[var(--accent)]/20 bg-[var(--bg)]/86 px-4 py-3 shadow-[0_14px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl sm:-mx-6 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold text-[var(--dim)]">{t.moodQ}</span>
+        <nav aria-label={t.menuTitle} className="sticky-under-header sticky z-30 -mx-4 mt-6 border-b border-[var(--accent)]/20 bg-[var(--bg)]/86 px-4 py-3 shadow-[0_14px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl sm:-mx-6 sm:px-6">
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 py-0.5">
+            <span className="shrink-0 whitespace-nowrap text-sm font-bold text-[var(--dim)]">{t.moodQ}</span>
             {moods.map((mood) => (
               <button
                 key={mood.label}
                 type="button"
                 onClick={() => jumpToItem(mood.match)}
-                className="rounded-full border border-[#c21440]/40 bg-[#c21440]/8 px-4 py-2 text-sm font-bold text-[#b01238] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#c21440] hover:text-white hover:shadow-[0_10px_22px_rgba(194,20,64,0.35)] active:scale-95 dark:text-[#ff8fab]"
+                className="shrink-0 whitespace-nowrap rounded-full border border-[#c21440]/40 bg-[#c21440]/8 px-4 py-2 text-sm font-bold text-[#b01238] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#c21440] hover:text-white hover:shadow-[0_10px_22px_rgba(194,20,64,0.35)] active:scale-95 dark:text-[#ff8fab]"
               >
                 {mood.label}
               </button>
             ))}
           </div>
-          <div className="relative mt-3 flex gap-2">
+          <div className="no-scrollbar relative mt-3 flex gap-2 overflow-x-auto py-0.5">
             <span
               aria-hidden
               className="btn-gold pointer-events-none absolute inset-y-0 rounded-full transition-all duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"
@@ -1978,7 +2153,7 @@ function MenuView({
                     .getElementById(`menu-${category}`)
                     ?.scrollIntoView({ behavior: "smooth", block: "start" })
                 }
-                className={`relative z-10 rounded-full px-5 py-2.5 text-sm font-bold transition-colors duration-300 active:scale-95 ${
+                className={`relative z-10 shrink-0 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-bold transition-colors duration-300 active:scale-95 ${
                   (activeCategory || categories[0]) === category
                     ? "text-[#241a05]"
                     : "border border-[var(--border)] bg-[var(--surface)]/80 hover:border-[var(--accent)]/70"
@@ -2115,8 +2290,9 @@ function MenuView({
 
       <form
         id="checkout"
+        noValidate
         onSubmit={submit}
-        className="premium-card mt-12 scroll-mt-28 rounded-[2rem] p-5 sm:p-8"
+        className="premium-card mt-12 scroll-mt-36 rounded-[2rem] p-5 sm:p-8"
       >
         <p className="kicker">{t.payOnPickup}</p>
         <h3 className="font-display mt-1.5 text-3xl font-bold sm:text-4xl">{t.checkout}</h3>
@@ -2124,6 +2300,14 @@ function MenuView({
           <ShoppingBag size={19} /> {t.payOnPickup}
           <span className="text-sm font-medium text-[var(--dim)]">{t.payNote}</span>
         </p>
+        <OrderProgress
+          lang={lang}
+          fulfillment={fulfillment}
+          hasItems={count > 0}
+          spotChosen={Boolean(selectedSpot)}
+          detailsDone={Boolean(name.trim()) && normalizeSaudiPhone(phone) !== null}
+        />
+        <div id="checkout-cart" tabIndex={-1} className="scroll-mt-40 outline-none">
         {cartLines.length > 0 ? (
           <ul className="mt-4 space-y-2.5">
             {cartLines.map((line) => (
@@ -2133,7 +2317,7 @@ function MenuView({
                   {!line.item.available ? (
                     <>
                       {" "}<span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800 dark:bg-red-950 dark:text-red-300">{t.soldOut}</span>{" "}
-                      <button type="button" onClick={() => setCart({ ...cart, [line.item.id]: 0 })} className="underline">
+                      <button type="button" onClick={() => { setCart({ ...cart, [line.item.id]: 0 }); clearFieldError("cart"); }} className="min-w-11 px-2 font-bold underline underline-offset-4">
                         {lang === "ar" ? "احذفه" : "Remove"}
                       </button>
                     </>
@@ -2149,35 +2333,28 @@ function MenuView({
             </li>
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-[var(--dim)]">{t.emptyCart}</p>
+          <div className="mt-4 rounded-3xl border border-dashed border-[var(--accent)]/45 bg-[var(--surface-2)]/50 px-5 py-6 text-center">
+            <ShoppingBag size={30} aria-hidden className="mx-auto text-[var(--accent)]" />
+            <p className="mt-2 font-semibold leading-7">{t.emptyCart}</p>
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById("menu-start")?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className="btn-sheen btn-gold mt-4 rounded-full px-7 py-3 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
+            >
+              {t.browseMenu}
+            </button>
+          </div>
         )}
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <Field label={t.name}>
-            <input
-              maxLength={60} required
-              aria-label={t.name}
-              className={inputCls}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t.namePh}
-            />
-          </Field>
-          <Field label={t.phone}>
-            <input
-              maxLength={15} required
-              aria-label={t.phone}
-              className={inputCls}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="05xxxxxxxx"
-              inputMode="tel"
-              dir="ltr"
-            />
-          </Field>
+        {fieldErrors.cart && (cartLines.length === 0 || soldOutLines.length > 0) ? (
+          <p role="alert" className="mt-3 text-sm font-bold leading-6 text-red-700 dark:text-red-300">
+            {fieldErrors.cart}
+          </p>
+        ) : null}
         </div>
 
-        <fieldset className="mt-4">
+        <fieldset className="mt-6">
           <legend className={labelCls}>{t.fulfillment}</legend>
           <div className="flex gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/60 p-1.5">
             {(
@@ -2190,7 +2367,7 @@ function MenuView({
                 key={option.key}
                 type="button"
                 aria-pressed={fulfillment === option.key}
-                onClick={() => setFulfillment(option.key)}
+                onClick={() => { setFulfillment(option.key); clearFieldError("spot"); clearFieldError("time"); }}
                 className={`flex-1 rounded-full px-4 py-3 text-base font-bold transition-all duration-300 active:scale-95 ${
                   fulfillment === option.key
                     ? "btn-gold"
@@ -2204,9 +2381,14 @@ function MenuView({
         </fieldset>
 
         {fulfillment === "dine_in" ? (
-          <div id="dine-in-spots" className="mt-5 rounded-[1.8rem] border border-[var(--accent)]/25 bg-[var(--surface-2)]/45 p-4 sm:p-6">
+          <div id="dine-in-spots" tabIndex={-1} className="mt-5 scroll-mt-40 rounded-[1.8rem] border border-[var(--accent)]/25 bg-[var(--surface-2)]/45 p-4 outline-none sm:p-6">
             <h4 className="font-display text-2xl font-bold">{t.dineInTitle}</h4>
             <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.dineInSub}</p>
+            {fieldErrors.spot && !selectedSpot ? (
+              <p role="alert" className="mt-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold leading-6 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
+                {fieldErrors.spot}
+              </p>
+            ) : null}
             <div className="mt-4 flex gap-2" role="group" aria-label={t.date}>
               {[
                 { label: lang === "ar" ? "اليوم" : "Today", date: riyadhDatePlus(0) },
@@ -2217,6 +2399,7 @@ function MenuView({
                   type="button"
                   aria-pressed={dineDate === chip.date}
                   onClick={() => {
+                    clearFieldError("time");
                     setDineDate(chip.date);
                     if (chip.date === riyadhDatePlus(0)) {
                       const next = nextDineInSlot();
@@ -2234,12 +2417,17 @@ function MenuView({
               ))}
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label={t.time}>
+              <Field
+                label={t.time} htmlFor="dine-time" required requiredWord={t.requiredWord}
+                error={fieldErrors.time} errorId="dine-time-error"
+              >
                 <select
-                  aria-label={t.time}
-                  className={inputCls}
+                  id="dine-time" name="dine-time"
+                  aria-invalid={fieldErrors.time ? true : undefined}
+                  aria-describedby={fieldErrors.time ? "dine-time-error" : undefined}
+                  className={inputCls + (fieldErrors.time ? inputErrCls : "")}
                   value={dineTime}
-                  onChange={(e) => setDineTime(e.target.value)}
+                  onChange={(e) => { setDineTime(e.target.value); clearFieldError("time"); }}
                 >
                   {TIME_SLOTS.map((slot) => (
                     <option key={slot} value={slot}>
@@ -2253,7 +2441,7 @@ function MenuView({
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    aria-label="−"
+                    aria-label={lang === "ar" ? "ضيف أقل" : "One fewer guest"}
                     onClick={() => setDineGuests(Math.max(1, dineGuests - 1))}
                     className="glass flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                   >
@@ -2264,7 +2452,7 @@ function MenuView({
                   </span>
                   <button
                     type="button"
-                    aria-label="+"
+                    aria-label={lang === "ar" ? "ضيف أكثر" : "One more guest"}
                     onClick={() => setDineGuests(Math.min(20, dineGuests + 1))}
                     className="btn-gold flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
                   >
@@ -2287,7 +2475,7 @@ function MenuView({
                     onSelect={(spot) => {
                       setSelectedSpot(spot);
                       setDineGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
-                      setError("");
+                      clearFieldError("spot");
                     }}
                   />
                 </div>
@@ -2317,7 +2505,7 @@ function MenuView({
                           onClick={() => {
                             setSelectedSpot(spot);
                             setDineGuests((g) => Math.min(Math.max(g, 1), Math.max(spot.capacity, 1)));
-                            setError("");
+                            clearFieldError("spot");
                           }}
                           className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-start transition-all duration-300 active:scale-[0.97] ${
                             selected
@@ -2347,7 +2535,7 @@ function MenuView({
                               {lang === "ar" ? "محجوز" : "Booked"}
                             </span>
                           ) : (
-                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#4d7c0f]/15 px-3 py-1 text-sm font-bold text-[#4d7c0f] dark:text-lime-300">
+                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#4d7c0f]/15 px-3 py-1 text-sm font-bold text-[#3f6212] dark:text-lime-300">
                               <Users size={15} aria-hidden />
                               {lang === "ar" ? "متاح" : "Available"}
                             </span>
@@ -2362,11 +2550,50 @@ function MenuView({
           </div>
         ) : null}
 
-        <div className="mt-4">
-          <Field label={t.notes}>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <Field
+            label={t.name} htmlFor="checkout-name" required requiredWord={t.requiredWord}
+            error={fieldErrors.name} errorId="checkout-name-error"
+          >
             <input
-              maxLength={300}
-              aria-label={t.notes}
+              id="checkout-name" name="name" type="text"
+              maxLength={60} autoComplete="name" enterKeyHint="next"
+              aria-invalid={fieldErrors.name ? true : undefined}
+              aria-describedby={fieldErrors.name ? "checkout-name-error" : undefined}
+              className={inputCls + (fieldErrors.name ? inputErrCls : "")}
+              value={name}
+              onChange={(e) => { setName(e.target.value); clearFieldError("name"); }}
+              placeholder={t.namePh}
+            />
+          </Field>
+          <Field
+            label={t.phone} htmlFor="checkout-phone" required requiredWord={t.requiredWord}
+            hint={t.phoneHint} hintId="checkout-phone-hint"
+            error={fieldErrors.phone} errorId="checkout-phone-error"
+          >
+            <input
+              id="checkout-phone" name="phone" type="tel"
+              maxLength={20} autoComplete="tel" inputMode="tel" enterKeyHint="done"
+              aria-invalid={fieldErrors.phone ? true : undefined}
+              aria-describedby={fieldErrors.phone ? "checkout-phone-error" : "checkout-phone-hint"}
+              className={inputCls + (fieldErrors.phone ? inputErrCls : "")}
+              value={phone}
+              onChange={(e) => { setPhone(e.target.value); clearFieldError("phone"); }}
+              onBlur={() => {
+                const normalized = normalizeSaudiPhone(phone);
+                if (normalized) setPhone(normalized);
+              }}
+              placeholder="05xxxxxxxx"
+              dir="ltr"
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4">
+          <Field label={t.notes} htmlFor="checkout-notes">
+            <input
+              id="checkout-notes" name="notes" type="text"
+              maxLength={300} autoComplete="off" enterKeyHint="done"
               className={inputCls}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -2375,25 +2602,27 @@ function MenuView({
           </Field>
         </div>
 
-        {error ? (
-          <p role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
-            {error}
+        {formError ? (
+          <p role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 font-semibold leading-7 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
+            {formError}
           </p>
         ) : null}
 
         <button
           type="submit"
           disabled={order.isPending}
-          className="btn-sheen btn-gold mt-6 w-full rounded-full px-6 py-4 text-lg font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-60"
+          aria-busy={order.isPending}
+          className="btn-sheen btn-gold mt-6 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-6 py-4 text-lg font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
         >
           {order.isPending ? (
-            t.sending
-          ) : count > 0 ? (
-            <>{t.sendOrder} — <Price halalas={total} lang={lang} /></>
+            <>
+              <Loader2 size={20} aria-hidden className="animate-spin" /> {t.sending}
+            </>
           ) : (
-            t.sendOrder
+            <>{t.sendOrder} — <Price halalas={total} lang={lang} /></>
           )}
         </button>
+        <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">{t.payOnPickup}</p>
       </form>
 
       {count > 0 ? (
@@ -2407,6 +2636,7 @@ function MenuView({
         >
           <button
             type="button"
+            aria-label={`${t.cartBar(count)} — ${t.checkoutBtn}`}
             tabIndex={checkoutVisible ? -1 : 0}
             onClick={() =>
               document.getElementById("checkout")?.scrollIntoView({ behavior: "smooth" })
@@ -2474,11 +2704,11 @@ function ProductSheet({
       />
       <div
         ref={panelRef}
-        className="animate-sheet-up relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[2.4rem] border-t border-[var(--accent)]/35 bg-gradient-to-b from-[var(--surface)] to-[var(--surface-2)]/60 px-6 pb-safe pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.4)]"
+        className="animate-sheet-up relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[2.4rem] border-t border-[var(--accent)]/35 bg-gradient-to-b from-[var(--surface)] to-[var(--surface-2)]/60 px-6 pt-1 shadow-[0_-24px_60px_rgba(0,0,0,0.4)] [padding-bottom:max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <div
-          aria-label={t.dragSheet}
-          className="mx-auto flex w-full cursor-grab touch-none justify-center py-2 active:cursor-grabbing"
+          aria-hidden
+          className="mx-auto flex min-h-11 w-full cursor-grab touch-none items-center justify-center py-2 active:cursor-grabbing"
           onPointerDown={(e) => {
             dragRef.current = { y: e.clientY, dy: 0 };
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -2509,6 +2739,7 @@ function ProductSheet({
         </div>
         <button
           type="button"
+          autoFocus
           aria-label={t.close}
           onClick={onClose}
           className="glass absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full shadow transition-all duration-300 hover:rotate-90 hover:border-[var(--accent)]/70 active:scale-90"

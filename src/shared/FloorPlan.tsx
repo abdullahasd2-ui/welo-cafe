@@ -56,7 +56,7 @@ const C = {
   bag: "#e9e4d8", curtain: "#e5ddcb",
 };
 
-const FLOOR_TILES = ["#38302a", "#403830", "#332b25", "#463c33", "#3b332c"];
+const FLOOR_TILES = ["#37302a", "#3a332c", "#352e28", "#3d362f", "#38312b"];
 
 function sofa(
   boxes: Box[], x: number, y: number, w: number, rot: 0 | 90 | 180 | 270,
@@ -489,14 +489,14 @@ const ZONE_LABELS: { x: number; y: number; z: number; ar: string; en: string }[]
 
 /** ترميز لوني لأرضية كل منطقة جلوس حتى تُقرأ الخريطة من أول نظرة */
 const ZONE_INLAYS: { x: number; y: number; w: number; d: number; color: string }[] = [
-  { x: 9.2, y: 0.3, w: 8.5, d: 3.6, color: "rgba(217,119,6,0.16)" },   // البار
-  { x: 0.3, y: 2.2, w: 6.2, d: 9.2, color: "rgba(96,165,250,0.13)" },  // جلستا الكنب الداكن
-  { x: 15.7, y: 10.2, w: 2.1, d: 10.2, color: "rgba(56,189,248,0.14)" }, // بار النافذة
-  { x: 12.1, y: 9.5, w: 3.2, d: 11.2, color: "rgba(167,139,250,0.15)" }, // البنش
-  { x: 0.3, y: 13.3, w: 6.2, d: 6.9, color: "rgba(96,165,250,0.13)" },  // جلستا الكنب الداكن الوسطيتان
-  { x: 6.9, y: 13.6, w: 3.1, d: 5.2, color: "rgba(163,230,53,0.12)" },  // الزيتونية
-  { x: 0.3, y: 19.9, w: 10.2, d: 6.0, color: "rgba(251,191,36,0.13)" }, // الكريمي والشيزلونج
-  { x: 12.2, y: 21.5, w: 5.3, d: 4.4, color: "rgba(244,114,182,0.12)" }, // ركن الرفوف
+  { x: 9.2, y: 0.3, w: 8.5, d: 3.6, color: "rgba(217,164,65,0.10)" },   // البار
+  { x: 0.3, y: 2.2, w: 6.2, d: 9.2, color: "rgba(214,196,160,0.07)" },  // جلستا الكنب الداكن
+  { x: 15.7, y: 10.2, w: 2.1, d: 10.2, color: "rgba(190,205,200,0.08)" }, // بار النافذة
+  { x: 12.1, y: 9.5, w: 3.2, d: 11.2, color: "rgba(214,196,160,0.06)" }, // البنش
+  { x: 0.3, y: 13.3, w: 6.2, d: 6.9, color: "rgba(214,196,160,0.07)" },  // جلستا الكنب الداكن الوسطيتان
+  { x: 6.9, y: 13.6, w: 3.1, d: 5.2, color: "rgba(180,190,150,0.07)" },  // الزيتونية
+  { x: 0.3, y: 19.9, w: 10.2, d: 6.0, color: "rgba(230,205,160,0.08)" }, // الكريمي والشيزلونج
+  { x: 12.2, y: 21.5, w: 5.3, d: 4.4, color: "rgba(214,196,160,0.06)" }, // ركن الرفوف
 ];
 
 /** ظلال ناعمة تحت قطع الأثاث الكبيرة */
@@ -510,55 +510,136 @@ const SHADOWS: { x: number; y: number; rx: number; ry: number }[] = [
   { x: 4.75, y: 20.9, rx: 2.0, ry: 1.0 },
 ];
 
+const shadeCache = new Map<string, string>();
 function shade(hex: string, f: number): string {
+  const key = `${hex}|${f.toFixed(3)}`;
+  const hit = shadeCache.get(key);
+  if (hit) return hit;
   const n = parseInt(hex.slice(1), 16);
   const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
   const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
   const bl = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
-  return `rgb(${r},${g},${bl})`;
+  const out = `rgb(${r},${g},${bl})`;
+  if (shadeCache.size < 4000) shadeCache.set(key, out);
+  return out;
 }
 
 /** إزالة اللون للمكان الموقوف من الإدارة: يظهر رمادياً معتّماً لا مختفياً. */
+const greyCache = new Map<string, string>();
 function grey(hex: string): string {
+  const hit = greyCache.get(hex);
+  if (hit) return hit;
   const n = parseInt(hex.slice(1), 16);
   const lum = Math.round(0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255));
   const mix = (c: number) => Math.round(c * 0.15 + lum * 0.85);
-  return `#${[mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255)]
+  const out = `#${[mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255)]
     .map((c) => c.toString(16).padStart(2, "0"))
     .join("")}`;
+  greyCache.set(hex, out);
+  return out;
+}
+
+/** زوايا كل جسم محسوبة مرة واحدة (المشهد ثابت) */
+const cornerCache = new WeakMap<Box, [number, number][]>();
+function boxCorners(box: Box): [number, number][] {
+  let corners = cornerCache.get(box);
+  if (corners) return corners;
+  const hw = box.w / 2, hd = box.d / 2;
+  corners = box.round
+    ? Array.from({ length: 14 }, (_, i) => {
+        const a = (i / 14) * Math.PI * 2;
+        return [box.x + Math.cos(a) * hw, box.y + Math.sin(a) * hd] as [number, number];
+      })
+    : [
+        [box.x - hw, box.y - hd], [box.x + hw, box.y - hd],
+        [box.x + hw, box.y + hd], [box.x - hw, box.y + hd],
+      ];
+  cornerCache.set(box, corners);
+  return corners;
 }
 
 type Pt = { x: number; y: number; depth: number };
 type ViewState = { yaw: number; pitch: number; zoom: number; tx: number; ty: number };
 
-const PRESETS: { key: string; ar: string; en: string; view: ViewState }[] = [
-  { key: "all", ar: "الكل", en: "All", view: { yaw: 0.3, pitch: 0.94, zoom: 1, tx: 9.6, ty: 13 } },
-  { key: "bar", ar: "البار", en: "Bar", view: { yaw: 0.42, pitch: 0.8, zoom: 2.1, tx: 12.4, ty: 3.2 } },
-  { key: "seats", ar: "الجلسات", en: "Seating", view: { yaw: 0.55, pitch: 0.88, zoom: 1.7, tx: 9.5, ty: 13.5 } },
-];
-
-/* حدود تحكم مريحة: ميلان بين ٢٨° و٥٥° فقط، فلا تنقلب الكاميرا من فوق
-   ولا تصير عمودية، وتكبير وتحريك محدودان فلا يضيع النموذج من الإطار. */
+/* ===== حدود تحكم مريحة وواضحة =====
+   الدوران الأفقي محصور حول الواجهة الأمامية (±٧٠° تقريباً حول الافتراضي)
+   فلا يتحول النموذج أبداً لمعيّن مقلوب أو منظر مربك، والميلان بين
+   ٢٨° و٥٥°، والتكبير والتحريك محدودان فلا يضيع السياق من الإطار. */
+const YAW_CENTER = 0.3; // ~17°: الواجهة الأمامية الافتراضية
+const YAW_RANGE = 1.22; // ~70°
+const YAW_MIN = YAW_CENTER - YAW_RANGE;
+const YAW_MAX = YAW_CENTER + YAW_RANGE;
 const PITCH_MIN = 0.49; // ~28°
 const PITCH_MAX = 0.96; // ~55°
-const ZOOM_MIN = 0.82;
-const ZOOM_MAX = 2.6;
+const ZOOM_MIN = 0.92;
+const ZOOM_MAX = 2.8;
+const MODEL_CX = 10.8;
+const MODEL_CY = 13;
 const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-/** تثبيت العرض داخل حدود آمنة حتى لا يخرج النموذج من الشاشة أبداً */
+
+const PRESETS: { key: string; ar: string; en: string; view: ViewState }[] = [
+  { key: "all", ar: "الكل", en: "All", view: { yaw: YAW_CENTER, pitch: 0.84, zoom: 1, tx: MODEL_CX, ty: MODEL_CY } },
+  { key: "bar", ar: "البار", en: "Bar", view: { yaw: 0.16, pitch: 0.72, zoom: 2.0, tx: 13.0, ty: 2.8 } },
+  { key: "seats", ar: "الجلسات", en: "Seating", view: { yaw: 0.5, pitch: 0.8, zoom: 1.55, tx: 9.6, ty: 14.6 } },
+];
+
+/** تثبيت العرض داخل حدود آمنة: عند التكبير الكلي يبقى النموذج متمركزاً،
+    وكلما قرّبت اتسع مدى التحريك حتى تصل أي مكان دون أن يفلت النموذج. */
 function clampView(v: ViewState): ViewState {
+  const zoom = clampNum(v.zoom, ZOOM_MIN, ZOOM_MAX);
+  const t = clampNum((zoom - 0.92) / (1.35 - 0.92), 0, 1);
+  const ease = t * t * (3 - 2 * t);
+  const maxDx = 1.5 + (8.2 - 1.5) * ease;
+  const maxDy = 1.8 + (10.8 - 1.8) * ease;
   return {
-    yaw: v.yaw,
+    yaw: clampNum(v.yaw, YAW_MIN, YAW_MAX),
     pitch: clampNum(v.pitch, PITCH_MIN, PITCH_MAX),
-    zoom: clampNum(v.zoom, ZOOM_MIN, ZOOM_MAX),
-    tx: clampNum(v.tx, 1.5, 19.5),
-    ty: clampNum(v.ty, 1.5, 24.5),
+    zoom,
+    tx: clampNum(v.tx, MODEL_CX - maxDx, MODEL_CX + maxDx),
+    ty: clampNum(v.ty, MODEL_CY - maxDy, MODEL_CY + maxDy),
   };
 }
-/** مقاومة مطاطية عند حد الميلان: تتجاوز قليلاً ثم ترجع بنعومة */
-function rubberPitch(raw: number): number {
-  if (raw < PITCH_MIN) return PITCH_MIN - Math.min(0.09, (PITCH_MIN - raw) * 0.28);
-  if (raw > PITCH_MAX) return PITCH_MAX + Math.min(0.09, (raw - PITCH_MAX) * 0.28);
+/** مقاومة مطاطية عند الحد: تجاوز بصري صغير (~٨°) ثم رجوع ناعم عند الإفلات */
+function rubber(raw: number, lo: number, hi: number): number {
+  if (raw < lo) return lo - Math.min(0.14, (lo - raw) * 0.26);
+  if (raw > hi) return hi + Math.min(0.14, (raw - hi) * 0.26);
   return raw;
+}
+const rubberYaw = (raw: number) => rubber(raw, YAW_MIN, YAW_MAX);
+const rubberPitch = (raw: number) => rubber(raw, PITCH_MIN, PITCH_MAX);
+
+/** إطار العرض: مقاس يلائم النموذج كاملاً داخل المنطقة الآمنة بين أزرار
+    العرض فوق ودليل الألوان تحت، وإزاحة تضع مركز النموذج في منتصفها
+    تماماً على الآيفون والآيباد مهما كانت الزاوية. */
+const FRAME_CORNERS: [number, number, number][] = [
+  [-0.8, -0.8, -0.55], [22.4, -0.8, -0.55], [22.4, 26.8, -0.55], [-0.8, 26.8, -0.55],
+  [-0.8, -0.8, 3.3], [22.4, -0.8, 3.3], [22.4, 26.8, 3.3], [-0.8, 26.8, 3.3],
+];
+function viewFrame(v: ViewState, W: number, H: number) {
+  const cosY = Math.cos(v.yaw), sinY = Math.sin(v.yaw);
+  const cosP = Math.cos(v.pitch), sinP = Math.sin(v.pitch);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y, z] of FRAME_CORNERS) {
+    const dx = x - MODEL_CX, dy = y - MODEL_CY;
+    const rx = dx * cosY - dy * sinY;
+    const ry = dx * sinY + dy * cosY;
+    const py = ry * sinP - z * cosP;
+    if (rx < minX) minX = rx;
+    if (rx > maxX) maxX = rx;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  const top = 68;
+  const bottom = W < 560 ? 88 : 56;
+  const availW = Math.max(200, W - 20);
+  const availH = Math.max(200, H - top - bottom);
+  const fit = Math.min(availW / Math.max(maxX - minX, 1), availH / Math.max(maxY - minY, 1));
+  const scale = fit * v.zoom;
+  return {
+    scale,
+    offsetX: -((minX + maxX) / 2) * scale,
+    offsetY: (top + (H - bottom)) / 2 - H / 2 - ((minY + maxY) / 2) * scale,
+  };
 }
 
 export function FloorPlan({
@@ -585,6 +666,27 @@ export function FloorPlan({
   const drawRef = useRef<() => void>(() => undefined);
   const animateRef = useRef<(view: ViewState) => void>(() => undefined);
   const [preset, setPreset] = useState("all");
+  const draggingRef = useRef(false);
+  const pendingFocusRef = useRef<string | null>(null);
+  const clearPresetRef = useRef(() => undefined as void);
+  clearPresetRef.current = () => setPreset((v) => (v === "" ? v : ""));
+  const setPresetRef = useRef((_key: string) => undefined as void);
+  setPresetRef.current = (key: string) => setPreset(key);
+  /** تأطير لطيف للمكان المختار: يتمركز ويقرّب قليلاً إن لزم، دون قفزة */
+  const focusSpotRef = useRef((_spotId: string) => undefined as void);
+  focusSpotRef.current = (spotId: string) => {
+    const spot = spotsRef.current.find((sp) => sp.id === spotId);
+    const pos = spot ? PIN_POS[spot.key] : undefined;
+    if (!pos) return;
+    const tg = targetRef.current;
+    animateRef.current({
+      yaw: clampNum(tg.yaw, YAW_MIN, YAW_MAX),
+      pitch: clampNum(tg.pitch, 0.62, 0.9),
+      zoom: clampNum(Math.max(tg.zoom, 1.5), ZOOM_MIN, 2.2),
+      tx: pos.x,
+      ty: pos.y,
+    });
+  };
   // تلميح أول مرة فقط: يختفي مع أول تفاعل ولا يعود
   const [showHint, setShowHint] = useState(() => {
     try { return window.localStorage.getItem("welo-plan-hint-seen") !== "1"; }
@@ -616,7 +718,7 @@ export function FloorPlan({
         stateRef.current = { ...PRESETS[0]!.view };
       }
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, rect.width > 760 ? 1.6 : 2);
       const W = Math.max(280, rect.width);
       const H = Math.max(320, rect.height);
       if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -627,31 +729,24 @@ export function FloorPlan({
       const st = stateRef.current;
       const cosY = Math.cos(st.yaw), sinY = Math.sin(st.yaw);
       const cosP = Math.cos(st.pitch), sinP = Math.sin(st.pitch);
-      const rawProject = (x: number, y: number, z: number, scale: number): Pt => {
+      const frame = viewFrame(st, W, H);
+      const scale = frame.scale;
+      const project = (x: number, y: number, z: number): Pt => {
         const dx = x - st.tx, dy = y - st.ty;
         const rx = dx * cosY - dy * sinY;
         const ry = dx * sinY + dy * cosY;
         return {
-          x: W / 2 + rx * scale,
-          y: H / 2 + (ry * sinP - z * cosP) * scale,
+          x: W / 2 + frame.offsetX + rx * scale,
+          y: H / 2 + frame.offsetY + (ry * sinP - z * cosP) * scale,
           depth: ry * cosP + z * sinP,
         };
       };
-      // مقاس يلائم المكان كاملاً داخل اللوحة
-      const corners: [number, number, number][] = [
-        [0, 0, 0], [21.6, 0, 0], [21.6, 26, 0], [0, 26, 0], [9, 13, 3.4],
-      ];
-      const unit = corners.map(([x, y, z]) => rawProject(x, y, z, 1));
-      const bw = Math.max(...unit.map((p) => p.x)) - Math.min(...unit.map((p) => p.x));
-      const bh = Math.max(...unit.map((p) => p.y)) - Math.min(...unit.map((p) => p.y));
-      const fit = Math.min((W - 14) / Math.max(bw, 1), (H - 54) / Math.max(bh, 1));
-      const scale = fit * st.zoom;
-      const project = (x: number, y: number, z: number): Pt => rawProject(x, y, z, scale);
 
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, "#33291f");
-      grad.addColorStop(0.55, "#241c15");
-      grad.addColorStop(1, "#1a140f");
+      // خلفية استوديو ناعمة: ضوء دافئ من الأعلى يخفت للأطراف
+      const grad = ctx.createRadialGradient(W / 2, H * 0.32, Math.min(W, H) * 0.2, W / 2, H * 0.55, Math.max(W, H) * 0.85);
+      grad.addColorStop(0, "#453729");
+      grad.addColorStop(0.55, "#2c2117");
+      grad.addColorStop(1, "#17110c");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
 
@@ -660,6 +755,37 @@ export function FloorPlan({
         pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.closePath();
       };
+
+      /* قاعدة ماكيت معمارية: لوح حجري فاتح يرفع النموذج عن الخلفية
+         ويؤطّره كمجسّم معروض، مع ظل أرضي ناعم تحته */
+      const plinth: [number, number][] = [[-0.85, -0.85], [22.45, -0.85], [22.45, 26.85], [-0.85, 26.85]];
+      const plinthTop = plinth.map(([x, y]) => project(x, y, -0.02));
+      const plinthBot = plinth.map(([x, y]) => project(x, y, -0.62));
+      ctx.save();
+      poly(plinthBot.map((pt) => ({ x: pt.x, y: pt.y + 14 })));
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 26;
+      ctx.fill();
+      ctx.restore();
+      const sideOrder = [0, 1, 2, 3].sort((a, b2) =>
+        (plinthTop[a]!.depth + plinthTop[(a + 1) % 4]!.depth) -
+        (plinthTop[b2]!.depth + plinthTop[(b2 + 1) % 4]!.depth));
+      for (const i of sideOrder) {
+        const j = (i + 1) % 4;
+        poly([plinthBot[i]!, plinthBot[j]!, plinthTop[j]!, plinthTop[i]!]);
+        ctx.fillStyle = i % 2 ? "#8a7a63" : "#77664f";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(30,22,14,0.5)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      poly(plinthTop);
+      ctx.fillStyle = "#cdbfa6";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(240,199,94,0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
 
       /* الأرضية: بلاط داكن مستطيل متعاقب كما في الصور */
       type FloorTile = { pts: Pt[]; fill: string; depth: number };
@@ -692,7 +818,7 @@ export function FloorPlan({
             project(x0, y0, -0.01), project(x0 + 0.92, y0, -0.01),
             project(x0 + 0.92, Math.min(26, y0 + 0.92), -0.01), project(x0, Math.min(26, y0 + 0.92), -0.01),
           ];
-          tiles.push({ pts, fill: (row + col) % 2 ? "#7d6c56" : "#8a795f", depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
+          tiles.push({ pts, fill: (row + col) % 2 ? "#77684f" : "#7f7057", depth: pts.reduce((s, p) => s + p.depth, 0) / 4 });
         }
       }
       tiles.sort((a, b2) => a.depth - b2.depth);
@@ -700,7 +826,7 @@ export function FloorPlan({
         poly(tile.pts);
         ctx.fillStyle = tile.fill;
         ctx.fill();
-        ctx.strokeStyle = "rgba(10,7,5,0.5)";
+        ctx.strokeStyle = "rgba(10,7,5,0.3)";
         ctx.lineWidth = 0.8;
         ctx.stroke();
       }
@@ -727,7 +853,14 @@ export function FloorPlan({
           pts.push(project(sh.x + Math.cos(a) * sh.rx, sh.y + Math.sin(a) * sh.ry, 0.015));
         }
         poly(pts);
-        ctx.fillStyle = "rgba(0,0,0,0.36)";
+        ctx.fillStyle = "rgba(0,0,0,0.30)";
+        ctx.fill();
+        const c = project(sh.x, sh.y, 0.016);
+        const inner = pts.map((pt) => ({
+          x: c.x + (pt.x - c.x) * 0.72, y: c.y + (pt.y - c.y) * 0.72,
+        }));
+        poly(inner);
+        ctx.fillStyle = "rgba(0,0,0,0.26)";
         ctx.fill();
       }
 
@@ -739,8 +872,8 @@ export function FloorPlan({
         ]);
         ctx.fillStyle = zone.color;
         ctx.fill();
-        ctx.strokeStyle = zone.color.replace(/0\.1[0-9]\)/, "0.55)");
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = zone.color.replace(/0\.\d+\)/, "0.34)");
+        ctx.lineWidth = 1.2;
         ctx.stroke();
       }
       ctx.save();
@@ -768,6 +901,7 @@ export function FloorPlan({
       type Face = {
         pts: Pt[]; fill: string; depth: number; spotKey?: string;
         alpha: number; tileFront?: boolean; glow?: boolean; noStroke?: boolean; top?: boolean;
+        selected?: boolean; available?: boolean; hovered?: boolean;
       };
       const faces: Face[] = [];
       const spotByKey = new Map(spotsRef.current.map((s) => [s.key, s]));
@@ -800,22 +934,15 @@ export function FloorPlan({
           }
         }
         const z0 = box.z + lift, z1 = box.z + boxH + lift;
-        const hw = box.w / 2, hd = box.d / 2;
-        const corners2: [number, number][] = box.round
-          ? Array.from({ length: 14 }, (_, i) => {
-              const a = (i / 14) * Math.PI * 2;
-              return [box.x + Math.cos(a) * hw, box.y + Math.sin(a) * hd] as [number, number];
-            })
-          : [
-              [box.x - hw, box.y - hd], [box.x + hw, box.y - hd],
-              [box.x + hw, box.y + hd], [box.x - hw, box.y + hd],
-            ];
+        const corners2 = boxCorners(box);
         const top = corners2.map(([x, y]) => project(x, y, z1));
         const bot = corners2.map(([x, y]) => project(x, y, z0));
+        const available = Boolean(spot && spot.active && !spot.booked);
         faces.push({
           pts: top, depth: top.reduce((s, p) => s + p.depth, 0) / top.length,
           spotKey: box.spotKey, alpha: boxAlpha, glow: box.glow, noStroke: box.noStroke, top: true,
-          fill: box.glow && !stopped ? box.color : shade(baseColor, (sel ? 1.3 : 1.16) * dim),
+          selected: sel, available, hovered: Boolean(spot && spot.key === hoverKeyRef.current),
+          fill: box.glow && !stopped ? box.color : shade(baseColor, (sel ? 1.34 : 1.2) * dim),
         });
         for (let i = 0; i < corners2.length; i++) {
           const j = (i + 1) % corners2.length;
@@ -825,11 +952,11 @@ export function FloorPlan({
           if (!box.round && facing <= 0.005 && boxAlpha >= 1) continue;
           if (box.round && facing <= -0.03) continue;
           const pts = [bot[i]!, bot[j]!, top[j]!, top[i]!];
-          const light = box.glow ? 1 : 0.66 + Math.max(0, facing) * 0.42;
+          const light = box.glow ? 1 : 0.6 + Math.max(0, facing) * 0.5;
           faces.push({
             pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4,
             spotKey: box.spotKey, alpha: boxAlpha, tileFront: box.tileFront,
-            glow: box.glow, noStroke: box.noStroke,
+            glow: box.glow, noStroke: box.noStroke, selected: sel, available,
             fill: box.glow && !stopped ? box.color : shade(baseColor, light * dim * (sel ? 1.22 : 1)),
           });
         }
@@ -840,16 +967,26 @@ export function FloorPlan({
         poly(face.pts);
         ctx.globalAlpha = face.alpha;
         if (face.glow) {
-          ctx.shadowColor = "rgba(255,214,140,0.85)";
-          ctx.shadowBlur = 14;
+          ctx.shadowColor = "rgba(255,214,140,0.8)";
+          ctx.shadowBlur = 8;
         }
         ctx.fillStyle = face.fill;
         ctx.fill();
         ctx.shadowBlur = 0;
-        if (!face.noStroke) {
+        // لمعة دافئة خفيفة على أسطح الأماكن المتاحة تدعو للضغط دون إزعاج
+        if (face.top && face.available && !face.selected) {
+          ctx.fillStyle = face.hovered ? "rgba(240,199,94,0.20)" : "rgba(240,199,94,0.08)";
+          ctx.fill();
+        }
+        if (face.selected) {
           ctx.globalAlpha = Math.min(1, face.alpha + 0.2);
-          ctx.strokeStyle = "rgba(5,3,2,0.62)";
-          ctx.lineWidth = 1.05;
+          ctx.strokeStyle = "rgba(240,199,94,0.95)";
+          ctx.lineWidth = face.top ? 1.9 : 1.3;
+          ctx.stroke();
+        } else if (!face.noStroke) {
+          ctx.globalAlpha = Math.min(1, face.alpha + 0.2);
+          ctx.strokeStyle = "rgba(5,3,2,0.45)";
+          ctx.lineWidth = 0.9;
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -917,96 +1054,155 @@ export function FloorPlan({
         }
         placedLabels.push({ x: lx, y: ly, w: tw });
         ctx.globalAlpha = zoneAlpha;
-        ctx.fillStyle = "rgba(10,8,6,0.92)";
+        ctx.shadowColor = "rgba(0,0,0,0.45)";
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = "rgba(247,241,227,0.96)";
         ctx.beginPath();
         ctx.roundRect(lx - tw / 2, ly - 13, tw, 26, 13);
         ctx.fill();
-        ctx.strokeStyle = "rgba(240,199,94,0.8)";
+        ctx.strokeStyle = "rgba(176,141,79,0.9)";
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        ctx.fillStyle = "#fff6e0";
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#2a2118";
         ctx.fillText(label, lx, ly + 0.5);
         ctx.globalAlpha = 1;
       }
 
-      /* دبابيس الأماكن: رمز W + الرقم */
+      /* دبابيس الأماكن: علامات أنيقة برقم المكان وشارة عدد المقاعد،
+         المتاح يتوهج بلطف، والمحجوز/الموقوف مميزان فوراً بلون وشارة.
+         هدف اللمس الفعلي ٥٤px على الأقل ولو بدا الدبوس أصغر. */
       pinHits = [];
-      for (const spot of spotsRef.current) {
+      const nowMs = Date.now();
+      // المختار يُرسم أخيراً فيبقى فوق كل الدبابيس
+      const orderedSpots = [...spotsRef.current].sort((a, b2) =>
+        Number(a.id === selectedRef.current) - Number(b2.id === selectedRef.current));
+      for (const spot of orderedSpots) {
         const stopped = !spot.active;
         const pos = PIN_POS[spot.key];
         if (!pos) continue;
-        const p = project(pos.x, pos.y, pos.z);
+        const anchor = project(pos.x, pos.y, pos.z);
         const sel = spot.id === selectedRef.current;
+        const available = spot.active && !spot.booked;
+        const hovered = available && spot.key === hoverKeyRef.current;
         if (sel) {
-          const pulse = 1.35 + Math.sin(Date.now() / 280) * 0.12;
+          const pulse = reduced ? 1.4 : 1.4 + Math.sin(nowMs / 300) * 0.1;
           const ring: { x: number; y: number }[] = [];
           for (let i = 0; i < 28; i++) {
             const a = (i / 28) * Math.PI * 2;
             ring.push(project(pos.x + Math.cos(a) * pulse, pos.y + Math.sin(a) * pulse, 0.03));
           }
           poly(ring);
+          ctx.fillStyle = "rgba(240,199,94,0.16)";
+          ctx.fill();
           ctx.strokeStyle = "#f0c75e";
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 3.2;
           ctx.stroke();
-          ctx.fillStyle = "rgba(240,199,94,0.14)";
+        }
+        // الدبوس مرتفع قليلاً عن نقطة ارتكازه بساق رفيعة حتى لا يحجب الأثاث
+        const px = anchor.x;
+        const py = anchor.y - (sel ? 16 : 12);
+        pinHits.push({ spotKey: spot.key, x: px, y: py });
+        ctx.beginPath();
+        ctx.moveTo(px, py + (sel ? 15 : 12));
+        ctx.lineTo(anchor.x, anchor.y + 2);
+        ctx.strokeStyle = sel ? "rgba(240,199,94,0.95)" : "rgba(255,250,240,0.75)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(anchor.x, anchor.y + 2, 3, 0, Math.PI * 2);
+        ctx.fillStyle = sel ? "#f0c75e" : "rgba(255,250,240,0.9)";
+        ctx.fill();
+        const r = sel ? 19 : hovered ? 16.5 : 15;
+        if (available && !sel) {
+          const glowA = reduced ? 0.16 : 0.13 + (Math.sin(nowMs / 650) + 1) * 0.05;
+          ctx.beginPath();
+          ctx.arc(px, py, r + 6, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(163,230,53,${glowA.toFixed(3)})`;
           ctx.fill();
         }
-        pinHits.push({ spotKey: spot.key, x: p.x, y: p.y });
         ctx.beginPath();
-        ctx.arc(p.x, p.y, sel ? 17.5 : 15, 0, Math.PI * 2);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fillStyle = stopped ? "#6b7280" : spot.booked ? "#b91c1c" : sel ? "#d97706" : "#4d7c0f";
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
-        ctx.shadowBlur = 6;
+        ctx.shadowColor = "rgba(0,0,0,0.55)";
+        ctx.shadowBlur = sel ? 12 : 6;
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.lineWidth = 2.8;
-        ctx.strokeStyle = "rgba(255,250,240,0.98)";
+        ctx.lineWidth = sel ? 3.4 : 2.6;
+        ctx.strokeStyle = sel ? "#f0c75e" : "rgba(255,250,240,0.98)";
         ctx.stroke();
         ctx.fillStyle = "#fffaf0";
-        ctx.font = `bold ${sel ? 12 : 10.5}px system-ui, sans-serif`;
-        ctx.fillText(spotCode(spot.label), p.x, p.y + 0.5);
+        ctx.font = `bold ${sel ? 12.5 : 10.5}px system-ui, sans-serif`;
+        ctx.fillText(spotCode(spot.label), px, py + 0.5);
+        // شارة عدد المقاعد أسفل الدبوس
+        const badgeR = sel ? 9 : 8;
+        const bx2 = px + r - 3, by2 = py + r - 4;
+        ctx.beginPath();
+        ctx.arc(bx2, by2, badgeR, 0, Math.PI * 2);
+        ctx.fillStyle = stopped ? "#4b5563" : spot.booked ? "#7f1d1d" : "#fff6e0";
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "rgba(42,33,24,0.65)";
+        ctx.stroke();
+        ctx.fillStyle = stopped || spot.booked ? "#fff" : "#2a2118";
+        ctx.font = `bold ${sel ? 11 : 10}px system-ui, sans-serif`;
+        ctx.fillText(String(spot.capacity), bx2, by2 + 0.5);
         if (stopped || spot.booked) {
           ctx.font = "bold 10.5px system-ui, sans-serif";
           const bl = stopped
-            ? langRef.current === "ar" ? "موقوف" : "Unavailable"
-            : langRef.current === "ar" ? "محجوز" : "Booked";
+            ? langRef.current === "ar" ? "✕ موقوف" : "✕ Unavailable"
+            : langRef.current === "ar" ? "✕ محجوز" : "✕ Booked";
           const bw2 = ctx.measureText(bl).width + 14;
-          const bx = Math.min(Math.max(p.x, bw2 / 2 + 4), W - bw2 / 2 - 4);
-          ctx.fillStyle = stopped ? "rgba(55,65,81,0.94)" : "rgba(127,29,29,0.94)";
+          const bx = Math.min(Math.max(px, bw2 / 2 + 4), W - bw2 / 2 - 4);
+          const byTop = Math.max(64, py - r - 24);
+          ctx.fillStyle = stopped ? "rgba(55,65,81,0.95)" : "rgba(127,29,29,0.95)";
           ctx.beginPath();
-          ctx.roundRect(bx - bw2 / 2, p.y - 37, bw2, 19, 9);
+          ctx.roundRect(bx - bw2 / 2, byTop, bw2, 19, 9);
           ctx.fill();
           ctx.fillStyle = "#fff";
-          ctx.fillText(bl, bx, p.y - 27);
+          ctx.fillText(bl, bx, byTop + 10);
         }
-        if (!sel && !stopped && !spot.booked && spot.key === hoverKeyRef.current) {
+        if (!sel && available && hovered) {
           ctx.font = "bold 11.5px system-ui, sans-serif";
           const nl = `${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
           const nw = ctx.measureText(nl).width + 16;
-          const nx = Math.min(Math.max(p.x, nw / 2 + 4), W - nw / 2 - 4);
-          ctx.fillStyle = "rgba(10,8,6,0.88)";
+          const nx = Math.min(Math.max(px, nw / 2 + 4), W - nw / 2 - 4);
+          ctx.fillStyle = "rgba(10,8,6,0.9)";
           ctx.beginPath();
-          ctx.roundRect(nx - nw / 2, p.y + 16, nw, 21, 10);
+          ctx.roundRect(nx - nw / 2, py + r + 6, nw, 21, 10);
           ctx.fill();
-          ctx.strokeStyle = "rgba(255,246,224,0.35)";
+          ctx.strokeStyle = "rgba(240,199,94,0.6)";
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.fillStyle = "#fff6e0";
-          ctx.fillText(nl, nx, p.y + 27);
+          ctx.fillText(nl, nx, py + r + 17);
         }
         if (sel) {
           ctx.font = "bold 15px system-ui, sans-serif";
-          const label = `${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
-          const tw = ctx.measureText(label).width + 20;
-          const lx = Math.min(Math.max(p.x, tw / 2 + 4), W - tw / 2 - 4);
-          ctx.fillStyle = "rgba(20,16,13,0.94)";
+          const label = `✓ ${spotCode(spot.label)} · ${seatsText(spot.capacity, langRef.current)}`;
+          const tw = ctx.measureText(label).width + 22;
+          const lx = Math.min(Math.max(px, tw / 2 + 4), W - tw / 2 - 4);
+          const lyTop = Math.max(64, py - r - 38);
+          ctx.fillStyle = "rgba(20,16,13,0.95)";
+          ctx.shadowColor = "rgba(0,0,0,0.5)";
+          ctx.shadowBlur = 10;
           ctx.beginPath();
-          ctx.roundRect(lx - tw / 2, p.y - 52, tw, 30, 15);
+          ctx.roundRect(lx - tw / 2, lyTop, tw, 30, 15);
           ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#f0c75e";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
           ctx.fillStyle = "#f0c75e";
-          ctx.fillText(label, lx, p.y - 36.5);
+          ctx.fillText(label, lx, lyTop + 15.5);
         }
       }
+      // تظليل أطراف خفيف يكمل إحساس الاستوديو
+      const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.55, W / 2, H / 2, Math.max(W, H) * 0.78);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(0,0,0,0.28)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
     };
     const draw = () => {
       try {
@@ -1027,23 +1223,9 @@ export function FloorPlan({
     let velYaw = 0, velPitch = 0; // راديان/ثانية للقصور بعد الإفلات
     let dragging = false;
 
-    const fitScale = (v: ViewState): number => {
+    const frameOf = (v: ViewState) => {
       const rect = canvas.getBoundingClientRect();
-      const W = Math.max(280, rect.width), H = Math.max(320, rect.height);
-      const cosY = Math.cos(v.yaw), sinY = Math.sin(v.yaw);
-      const sinP = Math.sin(v.pitch), cosP = Math.cos(v.pitch);
-      const corners: [number, number, number][] = [
-        [0, 0, 0], [21.6, 0, 0], [21.6, 26, 0], [0, 26, 0], [9, 13, 3.4],
-      ];
-      const pts = corners.map(([x, y, z]) => {
-        const dx = x - v.tx, dy = y - v.ty;
-        const rx = dx * cosY - dy * sinY;
-        const ry = dx * sinY + dy * cosY;
-        return { x: rx, y: ry * sinP - z * cosP };
-      });
-      const bw = Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x));
-      const bh = Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y));
-      return Math.min((W - 14) / Math.max(bw, 1), (H - 54) / Math.max(bh, 1)) * v.zoom;
+      return viewFrame(v, Math.max(280, rect.width), Math.max(320, rect.height));
     };
 
     const tick = (now: number) => {
@@ -1063,6 +1245,7 @@ export function FloorPlan({
         tg.pitch += velPitch * dt;
         const clamped = clampView(tg);
         if (clamped.pitch !== tg.pitch) velPitch = 0;
+        if (clamped.yaw !== tg.yaw) velYaw = 0;
         targetRef.current = clamped;
         const decay = Math.exp(-dt * 2.3);
         velYaw *= decay; velPitch *= decay;
@@ -1073,7 +1256,7 @@ export function FloorPlan({
       const tg = targetRef.current;
       // أثناء السحب تخميد خفيف جداً فيتبع الإصبع ١:١ بلا تأخر، وبعده أنعم
       const k = 1 - Math.exp(-dt / (dragging ? 0.032 : 0.085));
-      const yawDelta = Math.atan2(Math.sin(tg.yaw - st.yaw), Math.cos(tg.yaw - st.yaw));
+      const yawDelta = tg.yaw - st.yaw;
       st.yaw += yawDelta * k;
       st.pitch += (tg.pitch - st.pitch) * k;
       st.zoom += (tg.zoom - st.zoom) * k;
@@ -1111,23 +1294,22 @@ export function FloorPlan({
       const zoom = clampNum(newZoom, ZOOM_MIN, ZOOM_MAX);
       const rect = canvas.getBoundingClientRect();
       const W = rect.width, H = rect.height;
-      const scale0 = fitScale(tg);
+      const frame0 = frameOf(tg);
       const cosY = Math.cos(tg.yaw), sinY = Math.sin(tg.yaw);
       const sinP = Math.max(0.3, Math.sin(tg.pitch));
-      const worldUnder = (scale: number) => {
-        const rx = (px - W / 2) / scale;
-        const ry = (py - H / 2) / scale / sinP;
+      const worldUnder = (frame: { scale: number; offsetX: number; offsetY: number }, t: ViewState) => {
+        const rx = (px - W / 2 - frame.offsetX) / frame.scale;
+        const ry = (py - H / 2 - frame.offsetY) / frame.scale / sinP;
         return {
-          x: tg.tx + rx * cosY + ry * sinY,
-          y: tg.ty - rx * sinY + ry * cosY,
+          x: t.tx + rx * cosY + ry * sinY,
+          y: t.ty - rx * sinY + ry * cosY,
         };
       };
-      const before = worldUnder(scale0);
-      // scale يتناسب طردياً مع zoom
-      const scale1 = scale0 * (zoom / tg.zoom);
+      const before = worldUnder(frame0, tg);
       tg.zoom = zoom;
-      const rx1 = (px - W / 2) / scale1;
-      const ry1 = (py - H / 2) / scale1 / sinP;
+      const frame1 = frameOf(tg);
+      const rx1 = (px - W / 2 - frame1.offsetX) / frame1.scale;
+      const ry1 = (py - H / 2 - frame1.offsetY) / frame1.scale / sinP;
       tg.tx = before.x - (rx1 * cosY + ry1 * sinY);
       tg.ty = before.y - (-rx1 * sinY + ry1 * cosY);
       targetRef.current = clampView(tg);
@@ -1135,7 +1317,7 @@ export function FloorPlan({
     };
     const panBy = (dx: number, dy: number) => {
       const tg = targetRef.current;
-      const scale = fitScale(tg);
+      const scale = frameOf(tg).scale;
       const cosY = Math.cos(tg.yaw), sinY = Math.sin(tg.yaw);
       const sinP = Math.max(0.3, Math.sin(tg.pitch));
       const rx = -dx / scale;
@@ -1148,7 +1330,7 @@ export function FloorPlan({
 
     if (!reduced) {
       const target = { ...targetRef.current };
-      stateRef.current = { ...target, yaw: target.yaw - 0.35, zoom: 0.94 };
+      stateRef.current = { ...target, yaw: target.yaw - 0.28, pitch: target.pitch - 0.05, zoom: 0.96 };
       kick();
     } else {
       ensure();
@@ -1163,7 +1345,11 @@ export function FloorPlan({
         const visible = entries.some((entry) => entry.isIntersecting);
         if (visible) {
           ensure();
-          if (!visibleTimer) visibleTimer = window.setInterval(ensure, 240);
+          if (!visibleTimer) {
+            visibleTimer = window.setInterval(() => {
+              if (selectedRef.current && !reduced) ensure();
+            }, 240);
+          }
         } else if (visibleTimer) {
           window.clearInterval(visibleTimer);
           visibleTimer = 0;
@@ -1177,17 +1363,24 @@ export function FloorPlan({
     let lastPinch = 0;
     let downAt = 0;
     let downPos = { x: 0, y: 0 };
-    let moved = 0;
+    let maxDisp = 0;
     let lastMoveAt = 0;
     let dragRawPitch = targetRef.current.pitch;
+    let dragRawYaw = targetRef.current.yaw;
+    let lastMid: { x: number; y: number } | null = null;
     let lastTap = { at: 0, x: 0, y: 0 };
 
     const hitTest = (px: number, py: number): PlanSpot | undefined => {
+      // أقرب دبوس يفوز دائماً (الدبابيس متقاربة عند عرض الكل)
+      let nearest: { spotKey: string; dist: number } | null = null;
       for (const pin of pinHits) {
-        if (Math.hypot(px - pin.x, py - pin.y) <= 26) {
-          const spot = spotsRef.current.find((s) => s.key === pin.spotKey && s.active && !s.booked);
-          if (spot) return spot;
-        }
+        const dist = Math.hypot(px - pin.x, py - pin.y);
+        if (!nearest || dist < nearest.dist) nearest = { spotKey: pin.spotKey, dist };
+      }
+      if (nearest && nearest.dist <= 27) {
+        const spot = spotsRef.current.find((sp) => sp.key === nearest!.spotKey);
+        // الضغط على محجوز/موقوف لا يختار مكاناً خلفه بالخطأ
+        return spot && spot.active && !spot.booked ? spot : undefined;
       }
       for (let i = hitPolys.length - 1; i >= 0; i--) {
         const polyHit = hitPolys[i]!;
@@ -1200,7 +1393,7 @@ export function FloorPlan({
           }
         }
         if (inside) {
-          return spotsRef.current.find((s) => s.key === polyHit.spotKey && s.active && !s.booked);
+          return spotsRef.current.find((sp) => sp.key === polyHit.spotKey && sp.active && !sp.booked);
         }
       }
       return undefined;
@@ -1212,17 +1405,20 @@ export function FloorPlan({
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       dragging = true;
+      draggingRef.current = true;
       if (pointers.size === 1) {
         downAt = performance.now();
         downPos = { x: e.clientX, y: e.clientY };
-        moved = 0;
+        maxDisp = 0;
         dragRawPitch = targetRef.current.pitch;
+        dragRawYaw = targetRef.current.yaw;
         lastMoveAt = performance.now();
       }
       if (pointers.size === 2) {
         const [a, b2] = [...pointers.values()];
         lastPinch = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
-        moved = 999; // قرص بإصبعين ليس نقرة اختيار
+        lastMid = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
+        maxDisp = 999;
       }
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -1242,15 +1438,22 @@ export function FloorPlan({
       }
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      moved += Math.abs(dx) + Math.abs(dy);
+      if (pointers.size === 1) {
+        maxDisp = Math.max(maxDisp, Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y));
+      }
       const tg = targetRef.current;
       if (pointers.size === 2) {
         const [a, b2] = [...pointers.values()];
         const dist = Math.hypot(a!.x - b2!.x, a!.y - b2!.y);
         const rect = canvas.getBoundingClientRect();
-        const mid = { x: (a!.x + b2!.x) / 2 - rect.left, y: (a!.y + b2!.y) / 2 - rect.top };
-        if (lastPinch > 0) anchorZoom(tg.zoom * (dist / lastPinch), mid.x, mid.y);
+        const midClient = { x: (a!.x + b2!.x) / 2, y: (a!.y + b2!.y) / 2 };
+        const mid = { x: midClient.x - rect.left, y: midClient.y - rect.top };
+        // تحريك بإصبعين + قرص حول نقطة المنتصف معاً
+        if (lastMid) panBy(midClient.x - lastMid.x, midClient.y - lastMid.y);
+        if (lastPinch > 0) anchorZoom(targetRef.current.zoom * (dist / lastPinch), mid.x, mid.y);
         lastPinch = dist;
+        lastMid = midClient;
+        clearPresetRef.current();
       } else if (e.shiftKey) {
         panBy(dx, dy);
       } else {
@@ -1258,13 +1461,16 @@ export function FloorPlan({
         // والميلان بمقاومة مطاطية عند الحدين فلا ينقلب النموذج
         const dYaw = -dx * 0.0052;
         const dPitch = dy * 0.003;
-        tg.yaw += dYaw;
+        dragRawYaw += dYaw;
+        tg.yaw = rubberYaw(dragRawYaw);
         dragRawPitch += dPitch;
         tg.pitch = rubberPitch(dragRawPitch);
+        if (maxDisp > 12) clearPresetRef.current();
         const nowMs = performance.now();
         const dtSec = (nowMs - lastMoveAt) / 1000;
         if (dtSec > 0.004 && dtSec < 0.12) {
-          velYaw = clampNum(velYaw * 0.6 + (dYaw / dtSec) * 0.4, -2.4, 2.4);
+          const yawRoom = dragRawYaw < YAW_MIN || dragRawYaw > YAW_MAX ? 0 : 1;
+          velYaw = clampNum(velYaw * 0.6 + (dYaw / dtSec) * 0.4, -2.0, 2.0) * yawRoom;
           velPitch = clampNum(velPitch * 0.6 + (dPitch / dtSec) * 0.4, -1.4, 1.4);
         }
         lastMoveAt = nowMs;
@@ -1273,42 +1479,68 @@ export function FloorPlan({
     };
     const onPointerUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
-      if (pointers.size < 2) lastPinch = 0;
+      if (pointers.size < 2) { lastPinch = 0; lastMid = null; }
       if (pointers.size === 1) {
         // بقي إصبع بعد القرص: أكمل التدوير منه دون قفزة
-        moved = 999;
+        maxDisp = 999;
+        const [rest] = [...pointers.values()];
+        if (rest) downPos = { x: rest.x, y: rest.y };
         dragRawPitch = targetRef.current.pitch;
+        dragRawYaw = targetRef.current.yaw;
         lastMoveAt = performance.now();
         velYaw = 0; velPitch = 0;
       }
       if (pointers.size === 0) {
         dragging = false;
-        // رجوع ناعم من تجاوز حد الميلان
+        draggingRef.current = false;
+        // رجوع ناعم من أي تجاوز مطاطي لحد الدوران/الميلان
         targetRef.current = clampView(targetRef.current);
-        const flung = moved >= 16 && performance.now() - lastMoveAt < 90;
+        const flung = maxDisp >= 16 && performance.now() - lastMoveAt < 90;
         if (!flung || reduced) { velYaw = 0; velPitch = 0; }
-        const quick = performance.now() - downAt < 500;
-        const still = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 9 && moved < 16;
-        if (quick && still) {
+        const quick = performance.now() - downAt < 600;
+        // نقرة = إصبع شبه ثابت طوال اللمسة، لا مجموع اهتزازات صغيرة
+        const still = maxDisp < 10 &&
+          Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 10;
+        let tappedSpot = false;
+        if (quick && still && e.type === "pointerup") {
           const rect = canvas.getBoundingClientRect();
           const px = e.clientX - rect.left, py = e.clientY - rect.top;
           const spot = hitTest(px, py);
-          if (spot) onSelectRef.current(spot);
-          // نقر مزدوج: تقريب حول النقطة أو رجوع لعرض المكان كاملاً
-          const nowMs = performance.now();
-          if (nowMs - lastTap.at < 350 && Math.hypot(px - lastTap.x, py - lastTap.y) < 52) {
-            if (targetRef.current.zoom > 1.45) animateTo({ ...PRESETS[0]!.view });
-            else anchorZoom(1.9, px, py);
+          if (spot) {
+            tappedSpot = true;
             lastTap = { at: 0, x: 0, y: 0 };
+            onSelectRef.current(spot);
           } else {
-            lastTap = { at: nowMs, x: px, y: py };
+            // نقر مزدوج على فراغ: تقريب حول النقطة أو رجوع لعرض الكل
+            const nowMs = performance.now();
+            if (nowMs - lastTap.at < 350 && Math.hypot(px - lastTap.x, py - lastTap.y) < 52) {
+              if (targetRef.current.zoom > 1.45) {
+                setPresetRef.current("all");
+                animateTo({ ...PRESETS[0]!.view });
+              } else {
+                anchorZoom(1.85, px, py);
+                clearPresetRef.current();
+              }
+              lastTap = { at: 0, x: 0, y: 0 };
+            } else {
+              lastTap = { at: nowMs, x: px, y: py };
+            }
           }
+        }
+        // تأطير مؤجل لاختيار خارجي وصل أثناء السحب
+        if (!tappedSpot && pendingFocusRef.current) {
+          const pending = pendingFocusRef.current;
+          pendingFocusRef.current = null;
+          focusSpotRef.current(pending);
+        } else {
+          pendingFocusRef.current = null;
         }
         kick();
       }
     };
     const onWheel = (e: WheelEvent) => {
       dismissHintRef.current();
+      clearPresetRef.current();
       e.preventDefault();
       velYaw = 0; velPitch = 0;
       const rect = canvas.getBoundingClientRect();
@@ -1338,10 +1570,28 @@ export function FloorPlan({
 
   useEffect(() => {
     drawRef.current();
-    if (selectedId) dismissHintRef.current();
-  }, [spots, selectedId, lang]);
+  }, [spots, lang]);
+
+  const prevSelectedRef = useRef<string | null>(null);
+  const firstSelectionRunRef = useRef(true);
+  useEffect(() => {
+    drawRef.current();
+    const changed = prevSelectedRef.current !== selectedId;
+    prevSelectedRef.current = selectedId;
+    if (firstSelectionRunRef.current) {
+      firstSelectionRunRef.current = false;
+      return; // اختيار موجود عند الفتح: لا تحريك مفاجئ للكاميرا
+    }
+    if (!changed || !selectedId) return;
+    dismissHintRef.current();
+    clearPresetRef.current();
+    // لا نزاحم إصبع المستخدم أثناء السحب: نؤجل التأطير حتى يفلت
+    if (draggingRef.current) pendingFocusRef.current = selectedId;
+    else focusSpotRef.current(selectedId);
+  }, [selectedId]);
 
   const zoomBy = (f: number) => {
+    clearPresetRef.current();
     const tg = targetRef.current;
     animateRef.current({ ...tg, zoom: clampNum(tg.zoom * f, ZOOM_MIN, ZOOM_MAX) });
   };
@@ -1412,8 +1662,11 @@ export function FloorPlan({
                   <path d="M9 11.5V5a1.5 1.5 0 0 1 3 0v5m0-6.5a1.5 1.5 0 0 1 3 0V10m0-4.5a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L2.6 13a1.6 1.6 0 0 1 2.5-1.9L6 12V7a1.5 1.5 0 0 1 3 0" />
                 </svg>
               </span>
-              <p className="text-lg font-bold leading-8 text-[#f7f1e3]">
-                {ar ? "اسحب للتدوير · اضغط مكانك لاختياره" : "Drag to rotate · tap your spot to choose it"}
+              <p className="text-xl font-black leading-8 text-[#f0c75e]">
+                {ar ? "اختر مكانك" : "Choose your spot"}
+              </p>
+              <p className="text-base font-bold leading-7 text-[#f7f1e3]">
+                {ar ? "اسحب للتدوير · قرّب بإصبعين · اضغط مكانك" : "Drag to rotate · pinch to zoom · tap your spot"}
               </p>
               <p className="text-sm font-semibold text-[#f7f1e3]/75">
                 {ar ? "W1…W17 · عدد المقاعد عند كل مكان" : "W1…W17 · seats shown on each"}
