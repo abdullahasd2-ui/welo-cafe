@@ -14,6 +14,7 @@ import {
   Check,
   CheckCircle2, ClipboardList, Coffee,
   Crown,
+  Download,
   Home,
   Instagram,
   Loader2,
@@ -55,6 +56,7 @@ import bgNight from "../shared/assets/bg-night.jpg";
 import bgServe from "../shared/assets/bg-serve.jpg";
 import { FloorPlan, type PlanSpot } from "../shared/FloorPlan";
 import { Price, RiyalSymbol } from "../shared/Riyal";
+import { QrCodeSvg, SITE_URL, downloadQrSvg } from "../shared/QrCode";
 
 
 type View = "home" | "menu" | "orders" | "contact";
@@ -95,6 +97,8 @@ const STR = {
     visitText: "Welo في حي قرطبة ببريدة، قرب الطريق الدائري. اطلب محلي واختر مكانك مع طلبك، أو اطلب سفري للاستلام، أو كلّمنا واتساب ونجهّز لك طلبك.",
     maps: "الموقع على الخريطة", whatsapp: "واتساب",
     contactTitle: "روابط تواصلنا", contactSub: "تابع Welo وكلّمنا من المكان اللي يناسبك",
+    qrTitle: "امسح للدخول إلى موقع ويلو", qrSub: "وجّه كاميرا جوالك للرمز وادخل الموقع على طول — اطلب محلي أو سفري من مكانك.",
+    qrDownload: "نزّل الرمز للطباعة", qrOpen: "افتح موقع ويلو",
     instagram: "إنستغرام", tiktok: "تيك توك", location: "الموقع", loyalty: "برنامج الولاء",
     whatsappHandle: "كلّمنا مباشرة", locationHandle: "حي قرطبة، بريدة", loyaltyHandle: "نقاطك عندنا",
     footerLine: "Welo — حي قرطبة، بريدة · يومياً من ٦ الصباح إلى ٢ الفجر",
@@ -211,6 +215,8 @@ const STR = {
     visitText: "Welo is in Qurtuba district, Buraidah, near the ring road. Order dine-in and pick your seat with your order, order takeaway for pickup, or message us on WhatsApp and we'll prepare your order.",
     maps: "Location on the map", whatsapp: "WhatsApp",
     contactTitle: "Our links", contactSub: "Follow Welo and reach us wherever suits you",
+    qrTitle: "Scan to enter the Welo site", qrSub: "Point your phone camera at the code and step straight into the site — order dine-in or takeaway from where you are.",
+    qrDownload: "Download for printing", qrOpen: "Open the Welo site",
     instagram: "Instagram", tiktok: "TikTok", location: "Location", loyalty: "Loyalty program",
     whatsappHandle: "Message us directly", locationHandle: "Qurtuba, Buraidah", loyaltyHandle: "Your points with us",
     footerLine: "Welo — Qurtuba, Buraidah · Daily 6 AM to 2 AM",
@@ -822,6 +828,29 @@ function ContactFooter({ lang }: { lang: Lang }) {
         <div>
           <h2 className="font-display text-3xl font-bold">{t.contactTitle}</h2>
           <p className="text-sm text-[var(--dim)]">{t.contactSub}</p>
+        </div>
+      </div>
+      <div className="premium-card mt-8 flex flex-col items-center gap-6 rounded-[2rem] p-6 sm:flex-row sm:gap-8 sm:p-8">
+        <a
+          href={SITE_URL}
+          aria-label={t.qrOpen}
+          className="shrink-0 rounded-3xl bg-white p-3 shadow-[0_18px_40px_rgba(24,14,4,0.25)] ring-1 ring-[#f0c75e]/50 transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
+        >
+          <QrCodeSvg className="h-44 w-44 sm:h-52 sm:w-52" />
+        </a>
+        <div className="text-center sm:text-start">
+          <h3 className="font-display text-2xl font-bold sm:text-3xl">{t.qrTitle}</h3>
+          <p className="mt-2 max-w-md leading-7 text-[var(--dim)]">{t.qrSub}</p>
+          <p dir="ltr" className="mt-3 text-sm font-bold tracking-wide text-[var(--accent)]">
+            welo-cafe.web.app
+          </p>
+          <button
+            type="button"
+            onClick={downloadQrSvg}
+            className="btn-gold mt-5 inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 font-bold transition-all duration-300 hover:-translate-y-0.5 active:scale-95"
+          >
+            <Download size={18} /> {t.qrDownload}
+          </button>
         </div>
       </div>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
