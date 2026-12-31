@@ -30,13 +30,15 @@ import {
   Sparkles,
   Star,
   Sun,
+  Trash2,
+  User,
   Users,
   Volume2,
   VolumeX,
   X
 } from "lucide-react";
 import { api } from "../shared/customerApi";
-import { seatsText, spotCode, type MenuItem } from "../shared/types";
+import { seatsText, spotCode, type CustomerProfile, type MenuItem } from "../shared/types";
 import logoImg from "../shared/assets/logo.jpg";
 import visitImg from "../shared/assets/visit-entrance.jpg";
 import filmMp4 from "../shared/assets/welo-film.mp4";
@@ -59,7 +61,7 @@ import { Price, RiyalSymbol } from "../shared/Riyal";
 import { QrCodeSvg, SITE_URL, downloadQrSvg } from "../shared/QrCode";
 
 
-type View = "home" | "menu" | "orders" | "contact";
+type View = "home" | "menu" | "orders" | "account" | "contact";
 type Cart = Record<string, number>;
 
 const PHONE_DISPLAY = "+966 53 741 6886";
@@ -69,6 +71,7 @@ const INSTAGRAM = "https://www.instagram.com/welocafe";
 const TIKTOK = "https://www.tiktok.com/@welocafe";
 const MAPS = "https://maps.app.goo.gl/DxWmz3ShYdynwHrq5?g_st=ic";
 const LOYALTY = "https://loyalty.is/pmmoma";
+const ENTRY_CHOICE_KEY = "welo-entry-choice-v1";
 /* ------------------------- عربي / English ------------------------- */
 
 type Lang = "ar" | "en";
@@ -191,6 +194,55 @@ const STR = {
     guestNote: "أو ادخل كضيف — أنت تتصفح كضيف الآن، وطلبات هذا الجهاز محفوظة هنا فقط.",
     googleLogin: "المتابعة باستخدام جوجل",
     orWithPhone: "أو برقم الجوال وكلمة المرور",
+    guest: "ضيف",
+    accountTitle: "حسابي",
+    accountSub: "بياناتك وتفضيلاتك وطلباتك في مكان واحد.",
+    guestTitle: "أهلاً فيك في Welo",
+    guestBenefit1: "طلباتك تظهر على أي جهاز تدخل منه بحساب جوجل.",
+    guestBenefit2: "اسمك وجوالك ونوع طلبك المفضّل ينحفظون ويعبّون طلبك تلقائياً.",
+    guestBenefit3: "الوضع الصباحي/الليلي واللغة ينحفظون مع حسابك.",
+    displayName: "الاسم المعروض",
+    googleNameLabel: "اسم جوجل",
+    emailLabel: "البريد الإلكتروني",
+    fromGoogle: "من جوجل — للعرض فقط",
+    preferredOrder: "نوع الطلب المفضّل",
+    themeLabel: "المظهر",
+    lightTheme: "صباحي",
+    darkTheme: "ليلي",
+    langLabel: "اللغة",
+    preferences: "التفضيلات",
+    saveProfile: "حفظ التغييرات",
+    savingProfile: "نحفظ…",
+    profileSaved: "انحفظت بياناتك وتفضيلاتك",
+    profileSaveErr: "تعذّر الحفظ — حاول مرة ثانية",
+    ordersSummary: "ملخص طلباتك",
+    deviceOrdersSummary: "طلباتك على هذا الجهاز",
+    totalOrders: "كل الطلبات",
+    activeOrders: "طلبات جارية",
+    viewMyOrders: "شوف طلباتي",
+    noActiveOrders: "ما عندك طلب جارٍ الآن",
+    savedCart: "سلّتك المحفوظة",
+    cartEmptyAccount: "سلّتك فاضية — تصفّح المنيو واختر ما يعجبك.",
+    cartSummary: (n: number) => `في سلّتك ${n} ${n === 1 ? "صنف" : "أصناف"}`,
+    goCheckout: "أكمل طلبك من المنيو",
+    deleteAccount: "حذف بيانات حسابي",
+    deleteTitle: "حذف بيانات الحساب؟",
+    deleteExplain: "بينحذف ملفك وتفضيلاتك المحفوظة عندنا وبنسجّل خروجك. سجل طلباتك عند الكافيه يبقى لأغراض التشغيل والمحاسبة، وتقدر تدخل بجوجل مرة ثانية متى ما حبيت.",
+    deleteConfirm: "نعم، احذف بياناتي",
+    deletingAccount: "نحذف…",
+    deleteErr: "تعذّر الحذف — حاول مرة ثانية",
+    cancel: "إلغاء",
+    signingOut: "نسجّل خروجك…",
+    welcomeGateTitle: "أهلاً فيك في Welo",
+    welcomeGateSub: "قهوة مختصة وحلويات من مطبخنا في حي قرطبة، بريدة. ادخل بحسابك عشان طلباتك وتفضيلاتك تبقى معك على أي جهاز، أو تابع كضيف.",
+    guestEnter: "الدخول كضيف",
+    guestEnterSub: "طلباتك تنحفظ على هذا الجهاز فقط",
+    googleEnterSub: "طلباتك وتفضيلاتك على أي جهاز",
+    welcomeLoading: "نجهّز لك Welo…",
+    welcomeGoogleErr: "ما تم الدخول بجوجل — تقدر تتابع كضيف الحين وتسجّل لاحقاً من حسابي.",
+    switchAccount: "تبديل الحساب",
+    continueAs: (name: string) => `المتابعة كـ ${name}`,
+    currentAccount: "أنت داخل بحسابك",
   },
   en: {
     home: "Home", order: "Order", call: "Call", contact: "Contact",
@@ -309,6 +361,55 @@ const STR = {
     guestNote: "Or enter as a guest — you are browsing as a guest; this device's orders are saved here only.",
     googleLogin: "Continue with Google",
     orWithPhone: "or with mobile number and password",
+    guest: "Guest",
+    accountTitle: "My account",
+    accountSub: "Your details, preferences and orders in one place.",
+    guestTitle: "Welcome to Welo",
+    guestBenefit1: "Your orders appear on any device you sign in to with Google.",
+    guestBenefit2: "Your name, mobile and preferred order type are saved and prefill your checkout.",
+    guestBenefit3: "Light/dark mode and language are saved with your account.",
+    displayName: "Display name",
+    googleNameLabel: "Google name",
+    emailLabel: "Email",
+    fromGoogle: "From Google — read only",
+    preferredOrder: "Preferred order type",
+    themeLabel: "Appearance",
+    lightTheme: "Light",
+    darkTheme: "Dark",
+    langLabel: "Language",
+    preferences: "Preferences",
+    saveProfile: "Save changes",
+    savingProfile: "Saving…",
+    profileSaved: "Your details and preferences are saved",
+    profileSaveErr: "Could not save — please try again",
+    ordersSummary: "Your orders summary",
+    deviceOrdersSummary: "Your orders on this device",
+    totalOrders: "All orders",
+    activeOrders: "Active orders",
+    viewMyOrders: "View my orders",
+    noActiveOrders: "No active order right now",
+    savedCart: "Your saved basket",
+    cartEmptyAccount: "Your basket is empty — browse the menu and pick what you like.",
+    cartSummary: (n: number) => `${n} ${n === 1 ? "item" : "items"} in your basket`,
+    goCheckout: "Complete your order from the menu",
+    deleteAccount: "Delete my account data",
+    deleteTitle: "Delete your account data?",
+    deleteExplain: "Your profile and saved preferences will be deleted and you will be signed out. The café keeps your order history for operations and accounting, and you can sign in with Google again anytime.",
+    deleteConfirm: "Yes, delete my data",
+    deletingAccount: "Deleting…",
+    deleteErr: "Could not delete — please try again",
+    cancel: "Cancel",
+    signingOut: "Signing you out…",
+    welcomeGateTitle: "Welcome to Welo",
+    welcomeGateSub: "Specialty coffee and desserts from our kitchen in Qurtuba, Buraidah. Sign in so your orders and preferences follow you on any device, or continue as a guest.",
+    guestEnter: "Enter as guest",
+    guestEnterSub: "Your orders are saved on this device only",
+    googleEnterSub: "Your orders and preferences on any device",
+    welcomeLoading: "Preparing Welo for you…",
+    welcomeGoogleErr: "Google sign-in did not go through — continue as a guest now and sign in later from your account.",
+    switchAccount: "Switch account",
+    continueAs: (name: string) => `Continue as ${name}`,
+    currentAccount: "You are signed in",
   },
 };
 
@@ -945,7 +1046,20 @@ function ScrollChrome({ lang }: { lang: Lang }) {
 }
 
 export function App() {
-  const [lang, setLang] = useState<Lang>("ar");
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return localStorage.getItem("welo-lang") === "en" ? "en" : "ar";
+    } catch {
+      return "ar";
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("welo-lang", lang);
+    } catch {
+      /* تجاهل: اللغة تعمل بدون حفظ */
+    }
+  }, [lang]);
   // الأساس ليلي، والتبديل للصباحي يُحفظ بجهاز الزبون
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -961,7 +1075,27 @@ export function App() {
   const t = STR[lang];
   const [view, setView] = useState<View>("home");
   const [cart, setCart] = useState<Cart>(() => loadCart());
-  const [profile, setProfile] = useState<CustomerProfile>(null);
+  const [profile, setProfile] = useState<CustomerProfile | null>(null);
+  const [authResolved, setAuthResolved] = useState(false);
+  const [entryChoice, setEntryChoice] = useState<string | null>(() => {
+    try { return localStorage.getItem(ENTRY_CHOICE_KEY); } catch { return null; }
+  });
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  // زائر عائد (طلبات/بيانات/سلة محفوظة) لا تُعرض له شاشة الدخول
+  const returningRef = useRef<boolean | null>(null);
+  if (returningRef.current === null) {
+    const saved = loadCustomer();
+    returningRef.current =
+      loadSavedOrders().length > 0 || Boolean(saved.name || saved.phone) ||
+      Object.keys(loadCart()).length > 0;
+  }
+  const rememberEntry = (choice: "guest" | "google") => {
+    setEntryChoice(choice);
+    try { localStorage.setItem(ENTRY_CHOICE_KEY, choice); } catch { /* تجاهل */ }
+  };
+  const queryClient = useQueryClient();
+  // تُطبَّق تفضيلات الحساب مرة واحدة عند الدخول حتى لا تطغى على تعديلات لاحقة
+  const appliedProfileUidRef = useRef<string | null>(null);
   useEffect(() => {
     try {
       localStorage.setItem(CART_KEY, JSON.stringify(cart));
@@ -969,19 +1103,54 @@ export function App() {
       /* تجاهل */
     }
   }, [cart]);
-  // حساب الزبون: عند الدخول تُدمج طلبات هذا الجهاز في حسابه
+  // حساب الزبون: عند الدخول تُطبَّق تفضيلاته وتُدمج طلبات هذا الجهاز في حسابه
+  const handleLoggedIn = (next: CustomerProfile) => {
+    rememberEntry("google");
+    setWelcomeOpen(false);
+    setProfile(next);
+    if (appliedProfileUidRef.current !== next.uid) {
+      appliedProfileUidRef.current = next.uid;
+      setTheme(next.theme);
+      setLang(next.lang);
+    }
+    const saved = loadCustomer();
+    saveCustomer(next.name || saved.name, next.phone || saved.phone);
+    const orders = loadSavedOrders().map((o) => ({ code: o.code, phone: o.phone }));
+    if (orders.length > 0) {
+      void api.linkDeviceOrders({ orders }).catch(() => undefined);
+    }
+  };
   useEffect(() => {
     return api.onCustomerAuthChange((next) => {
-      setProfile(next);
+      setAuthResolved(true);
       if (next) {
-        saveCustomer(next.name, next.phone);
-        const orders = loadSavedOrders().map((o) => ({ code: o.code, phone: o.phone }));
-        if (orders.length > 0) {
-          void api.linkDeviceOrders({ orders }).catch(() => undefined);
-        }
+        handleLoggedIn(next);
+      } else {
+        appliedProfileUidRef.current = null;
+        setProfile(null);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // بعد حفظ «حسابي»: نحدّث الملف والبيانات المحفوظة والمظهر واللغة فوراً
+  const handleProfileUpdated = (next: CustomerProfile) => {
+    appliedProfileUidRef.current = next.uid;
+    setProfile(next);
+    saveCustomer(next.name, next.phone);
+    setTheme(next.theme);
+    setLang(next.lang);
+  };
+
+  // بعد حذف بيانات الحساب: نمسح بيانات الزبون المحلية ونرجع للرئيسية كضيف
+  const handleAccountDeleted = () => {
+    rememberEntry("guest");
+    appliedProfileUidRef.current = null;
+    setProfile(null);
+    saveCustomer("", "");
+    void queryClient.invalidateQueries({ queryKey: ["myAccountOrders"] });
+    setView("home");
+  };
   const home = useQuery({ queryKey: ["home"], queryFn: () => api.getHome() });
   const menu = useMemo(() => home.data?.menu ?? [], [home.data]);
 
@@ -1007,11 +1176,30 @@ export function App() {
     { key: "home", label: t.home, icon: <Home size={20} /> },
     { key: "menu", label: t.order, icon: <Coffee size={20} /> },
     { key: "orders", label: t.myOrders, icon: <ClipboardList size={20} /> },
+    { key: "account", label: t.account, icon: <User size={20} /> },
     { key: "contact", label: t.contact, icon: <MessageCircle size={20} /> },
   ];
 
+  const showWelcome =
+    welcomeOpen ||
+    (!profile && entryChoice !== "guest" && !returningRef.current);
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="welo-customer min-h-screen text-[var(--text)]">
+      {showWelcome ? (
+        <WelcomeGate
+          lang={lang}
+          profile={profile}
+          loading={!authResolved && !welcomeOpen}
+          onLangChange={setLang}
+          onLoggedIn={handleLoggedIn}
+          onGuest={() => {
+            rememberEntry("guest");
+            setWelcomeOpen(false);
+            if (profile) void api.logoutCustomer().catch(() => undefined);
+          }}
+          onContinue={() => setWelcomeOpen(false)}
+        />
+      ) : null}
       <ScrollChrome lang={lang} />
       <header className="sticky top-0 z-40 border-b border-[var(--accent)]/20 bg-[var(--bg)]/82 pt-safe shadow-[0_10px_34px_rgba(24,14,4,0.10)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
@@ -1037,7 +1225,7 @@ export function App() {
                 type="button"
                 onClick={() => setView(tab.key)}
                 aria-current={view === tab.key ? "page" : undefined}
-                className={`rounded-full px-5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 ${
+                className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold transition-all duration-300 active:scale-95 lg:px-5 ${
                   view === tab.key
                     ? "btn-gold"
                     : "text-[var(--dim)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
@@ -1048,6 +1236,18 @@ export function App() {
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setView("account")}
+              aria-label={`${t.account} — ${profile ? profile.name || profile.googleName : t.guest}`}
+              aria-current={view === "account" ? "page" : undefined}
+              className={`glass flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-1.5 py-1.5 text-sm font-bold transition-all duration-300 hover:border-[var(--accent)]/60 active:scale-95 sm:px-2.5 ${view === "account" ? "border-[var(--accent)]/70 ring-2 ring-[var(--accent)]/30" : ""}`}
+            >
+              <CustomerAvatar profile={profile} size="sm" />
+              <span className="hidden max-w-28 truncate md:inline">
+                {profile ? profile.name || profile.googleName : t.guest}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -1090,7 +1290,7 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-[calc(11.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-28">
-        {view !== "orders" ? (
+        {view !== "orders" && view !== "account" ? (
           <ActiveOrderBanner lang={lang} profile={profile} onOpen={() => setView("orders")} />
         ) : null}
         <div key={view} className="animate-page-in">
@@ -1105,19 +1305,27 @@ export function App() {
           />
         )}
         {view === "menu" && (
-          <MenuView lang={lang} menu={menu} loading={home.isPending} cart={cart} setCart={setCart} />
+          <MenuView lang={lang} menu={menu} loading={home.isPending} cart={cart} setCart={setCart} profile={profile} />
         )}
         {view === "orders" && (
-          <MyOrdersView
+          <MyOrdersView lang={lang} profile={profile} onLoggedIn={handleLoggedIn} />
+        )}
+        {view === "account" && (
+          <AccountView
+            key={profile?.uid ?? "guest"}
             lang={lang}
+            theme={theme}
             profile={profile}
-            onLoggedIn={(next) => {
-              setProfile(next);
-              const orders = loadSavedOrders().map((o) => ({ code: o.code, phone: o.phone }));
-              if (orders.length > 0) {
-                void api.linkDeviceOrders({ orders }).catch(() => undefined);
-              }
-            }}
+            menu={menu}
+            cart={cart}
+            onThemeChange={setTheme}
+            onLangChange={setLang}
+            onLoggedIn={handleLoggedIn}
+            onProfileUpdated={handleProfileUpdated}
+            onAccountDeleted={handleAccountDeleted}
+            onOpenOrders={() => setView("orders")}
+            onOpenMenu={() => setView("menu")}
+            onSwitchAccount={() => setWelcomeOpen(true)}
           />
         )}
         {view === "contact" && <ContactView lang={lang} />}
@@ -1135,12 +1343,12 @@ export function App() {
               type="button"
               onClick={() => setView(tab.key)}
               aria-current={view === tab.key ? "page" : undefined}
-              className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[13px] font-bold transition-colors duration-300 active:scale-95 ${
+              className={`flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] font-bold leading-tight transition-colors duration-300 active:scale-95 ${
                 view === tab.key ? "text-[var(--accent)]" : "text-[var(--dim)]"
               }`}
             >
-              <span className={`flex items-center justify-center rounded-full px-4 py-1 transition-all duration-300 ${view === tab.key ? "animate-pop bg-[var(--accent)]/16 ring-1 ring-[var(--accent)]/35" : ""}`}>{tab.icon}</span>
-              {tab.label}
+              <span className={`flex items-center justify-center rounded-full px-3 py-1 transition-all duration-300 ${view === tab.key ? "animate-pop bg-[var(--accent)]/16 ring-1 ring-[var(--accent)]/35" : ""}`}>{tab.icon}</span>
+              <span className="w-full truncate text-center">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -2184,7 +2392,6 @@ function saveCustomer(name: string, phone: string) {
   }
 }
 
-type CustomerProfile = { uid: string; name: string; phone: string } | null;
 
 function SavedOrderCard({
   order,
@@ -2261,8 +2468,8 @@ function AccountBox({
   onLoggedIn,
 }: {
   lang: Lang;
-  profile: CustomerProfile;
-  onLoggedIn: (profile: NonNullable<CustomerProfile>) => void;
+  profile: CustomerProfile | null;
+  onLoggedIn: (profile: CustomerProfile) => void;
 }) {
   const t = STR[lang];
   const [error, setError] = useState("");
@@ -2320,14 +2527,739 @@ function AccountBox({
   );
 }
 
+
+/* ---------------- شاشة الدخول الأولى ---------------- */
+
+function GoogleG() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+      <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+    </svg>
+  );
+}
+
+function WelcomeGate({
+  lang, profile, loading, onLangChange, onLoggedIn, onGuest, onContinue,
+}: {
+  lang: Lang;
+  profile: CustomerProfile | null;
+  loading: boolean;
+  onLangChange: (lang: Lang) => void;
+  onLoggedIn: (profile: CustomerProfile) => void;
+  onGuest: () => void;
+  onContinue: () => void;
+}) {
+  const t = STR[lang];
+  const [error, setError] = useState("");
+  const google = useMutation({
+    mutationFn: () => api.loginWithGoogle(),
+    onSuccess: (result) => { if (result.uid) { setError(""); onLoggedIn(result); } },
+    onError: () => setError(t.welcomeGoogleErr),
+  });
+  return (
+    <div className="fixed inset-0 z-[80] overflow-y-auto bg-[#0f0c09] text-[#f3e9d6]" role="dialog" aria-modal="true" aria-label={t.welcomeGateTitle}>
+      <video src={filmBgMp4} poster={filmPoster} autoPlay muted loop playsInline className="fixed inset-0 h-full w-full object-cover" />
+      <div className="fixed inset-0 bg-gradient-to-b from-black/55 via-black/35 to-[#0f0c09]/92" />
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-lg flex-col px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between">
+          <img src={logoImg} alt="Welo" className="h-12 w-12 rounded-full object-cover ring-2 ring-[#eec25f]/60" />
+          <button type="button" onClick={() => onLangChange(lang === "ar" ? "en" : "ar")} className="min-h-11 rounded-full bg-black/35 px-4 py-2 font-bold backdrop-blur transition active:scale-95">
+            {t.langToggle}
+          </button>
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+          <p dir="ltr" className="font-brand text-7xl leading-none drop-shadow-[0_6px_30px_rgba(0,0,0,0.65)] sm:text-8xl">Welo</p>
+          <h1 className="font-display mt-5 text-4xl font-bold">{t.welcomeGateTitle}</h1>
+          <p className="mt-3 max-w-md text-base leading-8 text-[#f3e9d6]/88">{t.welcomeGateSub}</p>
+        </div>
+        <div className="rounded-[1.8rem] border border-white/14 bg-black/45 p-4 shadow-2xl backdrop-blur-xl sm:p-5">
+          {loading ? (
+            <p className="flex min-h-14 items-center justify-center gap-2 text-lg font-bold">
+              <Loader2 size={22} className="animate-spin" /> {t.welcomeLoading}
+            </p>
+          ) : (
+            <div className="grid gap-3">
+              {profile ? (
+                <>
+                  <p className="text-center font-bold text-[#eec25f]">{t.currentAccount}: {profile.name || profile.googleName}</p>
+                  <button type="button" onClick={onContinue} className="btn-gold flex min-h-14 w-full items-center justify-center rounded-full px-6 py-3.5 text-lg font-black transition active:scale-95">
+                    {t.continueAs(profile.name || profile.googleName)}
+                  </button>
+                </>
+              ) : null}
+              <button type="button" disabled={google.isPending} onClick={() => google.mutate()} className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-white px-6 py-3.5 text-lg font-black text-[#1f1f1f] shadow-xl transition active:scale-95 disabled:opacity-60">
+                {google.isPending ? <Loader2 size={22} className="animate-spin" /> : <GoogleG />}
+                <span>{t.googleLogin}<span className="block text-[13px] font-semibold text-black/55">{t.googleEnterSub}</span></span>
+              </button>
+              <button type="button" onClick={onGuest} className={`flex min-h-14 w-full items-center justify-center rounded-full px-6 py-3.5 text-lg font-black transition active:scale-95 ${error ? "btn-gold" : "border border-white/35 bg-white/8 text-[#f3e9d6] backdrop-blur"}`}>
+                <span>{t.guestEnter}<span className="block text-[13px] font-semibold opacity-70">{t.guestEnterSub}</span></span>
+              </button>
+              {error ? <p role="alert" className="text-center font-bold leading-7 text-[#ffb4a2]">{error}</p> : null}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------- «حسابي» --------------------------- */
+
+/** صورة حساب جوجل أو الحرف الأول من الاسم، وللضيف أيقونة مستخدم. */
+function CustomerAvatar({
+  profile,
+  size = "sm",
+}: {
+  profile: CustomerProfile | null;
+  size?: "sm" | "lg";
+}) {
+  const [imgError, setImgError] = useState(false);
+  const box = size === "lg" ? "h-20 w-20 text-3xl" : "h-8 w-8 text-sm";
+  const initial = (profile?.name || profile?.googleName || "").trim().charAt(0);
+  if (profile?.photoURL && !imgError) {
+    return (
+      <img
+        src={profile.photoURL}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${box} shrink-0 rounded-full object-cover ring-2 ring-[var(--accent)]/50`}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className={`${box} flex shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/18 font-black text-[var(--accent)] ring-2 ring-[var(--accent)]/40`}
+    >
+      {initial || <User size={size === "lg" ? 36 : 17} />}
+    </span>
+  );
+}
+
+/** مفتاح اختيار مقسّم (محلي/سفري، صباحي/ليلي، عربي/English) بلمس مريح. */
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  value: T;
+  options: { key: T; label: string; icon?: ReactNode }[];
+  onChange: (next: T) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset>
+      <legend className={labelCls}>{label}</legend>
+      <div
+        role="group"
+        aria-label={label}
+        className="flex gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/60 p-1.5"
+      >
+        {options.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={value === option.key}
+            disabled={disabled}
+            onClick={() => onChange(option.key)}
+            className={`flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-3 text-base font-bold transition-all duration-300 active:scale-95 disabled:opacity-60 ${
+              value === option.key ? "btn-gold" : "text-[var(--dim)] hover:text-[var(--text)]"
+            }`}
+          >
+            {option.icon}
+            <span className="truncate">{option.label}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const ACTIVE_STATUSES = ["new", "accepted", "preparing", "ready"];
+
+/**
+ * ملخص الطلبات في «حسابي»: يدمج طلبات الجهاز وطلبات الحساب بنفس منطق
+ * «طلباتي»، ويعدّ الكل والجاري، ويبرز أحدث طلب جارٍ.
+ */
+function OrdersSummaryCard({
+  lang,
+  profile,
+  onOpenOrders,
+}: {
+  lang: Lang;
+  profile: CustomerProfile | null;
+  onOpenOrders: () => void;
+}) {
+  const t = STR[lang];
+  const [deviceOrders] = useState<SavedOrder[]>(() => loadSavedOrders());
+  const accountOrders = useQuery({
+    queryKey: ["myAccountOrders", profile?.uid ?? ""],
+    queryFn: () => api.getMyAccountOrders(),
+    enabled: Boolean(profile),
+    refetchInterval: profile ? 15000 : false,
+  });
+  const merged = useMemo(() => {
+    const byCode = new Map<string, SavedOrder & { status?: string }>();
+    for (const o of deviceOrders) byCode.set(o.code, { ...o });
+    for (const o of accountOrders.data?.orders ?? []) {
+      const existing = byCode.get(o.code);
+      if (existing) {
+        existing.status = o.status;
+      } else {
+        byCode.set(o.code, {
+          code: o.code,
+          phone: profile?.phone ?? "",
+          fulfillment: o.fulfillment,
+          spotLabel: o.spotLabel,
+          date: o.date,
+          time: o.time,
+          totalHalalas: o.totalHalalas,
+          reservationCode: o.reservationCode,
+          createdAt: o.createdAt,
+          status: o.status,
+        });
+      }
+    }
+    return [...byCode.values()].sort((a, b) =>
+      (b.createdAt || "").localeCompare(a.createdAt || ""),
+    );
+  }, [deviceOrders, accountOrders.data, profile?.phone]);
+  // حالة طلبات الجهاز فقط التي لا نعرفها من الحساب
+  const unknownCodes = merged.filter((o) => !o.status).slice(0, 20).map((o) => o.code);
+  const statuses = useQueries({
+    queries: unknownCodes.map((code) => ({
+      queryKey: ["orderStatus", code],
+      queryFn: () => api.orderStatus({ code }),
+      refetchInterval: 10000,
+    })),
+  });
+  const statusByCode = new Map<string, string>();
+  merged.forEach((o) => {
+    if (o.status) statusByCode.set(o.code, o.status);
+  });
+  unknownCodes.forEach((code, i) => {
+    const st = statuses[i]?.data?.status;
+    if (st) statusByCode.set(code, st);
+  });
+  const active = merged.filter((o) => ACTIVE_STATUSES.includes(statusByCode.get(o.code) ?? ""));
+  const firstActive = active[0];
+
+  return (
+    <section className="premium-card rounded-[1.6rem] p-5">
+      <h3 className="text-lg font-bold">{profile ? t.ordersSummary : t.deviceOrdersSummary}</h3>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/55 px-4 py-4 text-center">
+          <p className="font-price text-4xl font-bold leading-none">{merged.length}</p>
+          <p className="mt-1.5 text-sm font-bold text-[var(--dim)]">{t.totalOrders}</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-4 py-4 text-center">
+          <p className="font-price gold-text text-4xl font-bold leading-none">{active.length}</p>
+          <p className="mt-1.5 text-sm font-bold text-[var(--dim)]">{t.activeOrders}</p>
+        </div>
+      </div>
+      {firstActive ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-[var(--accent)]/55 bg-[var(--surface)] px-4 py-3.5">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[var(--accent)]">{t.activeOrder}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-bold">
+              <span dir="ltr" className="font-price text-lg">{firstActive.code}</span>
+              <span className="text-[var(--dim)]">
+                {t.orderStatusAr[statusByCode.get(firstActive.code) ?? ""] ?? ""}
+              </span>
+              <Price halalas={firstActive.totalHalalas} lang={lang} />
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenOrders}
+            className="btn-gold min-h-11 shrink-0 rounded-full px-5 py-2.5 font-bold transition active:scale-95"
+          >
+            {t.trackOrder}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-4 font-semibold text-[var(--dim)]">
+          {merged.length === 0 ? t.noOrders : t.noActiveOrders}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={onOpenOrders}
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-[var(--border)] px-6 py-3 font-bold transition active:scale-95"
+      >
+        <ClipboardList size={19} />
+        {t.viewMyOrders}
+      </button>
+    </section>
+  );
+}
+
+/** سلّة محفوظة: عدد الأصناف وإجماليها إن توفر المنيو، وزر إكمال الطلب. */
+function SavedCartCard({
+  lang,
+  menu,
+  cart,
+  onOpenMenu,
+}: {
+  lang: Lang;
+  menu: MenuItem[];
+  cart: Cart;
+  onOpenMenu: () => void;
+}) {
+  const t = STR[lang];
+  const lines = menu.filter((item) => (cart[item.id] ?? 0) > 0);
+  const count =
+    menu.length > 0
+      ? lines.reduce((sum, item) => sum + (cart[item.id] ?? 0), 0)
+      : Object.values(cart).reduce((sum, qty) => sum + qty, 0);
+  const total = lines
+    .filter((item) => item.available && item.priceHalalas !== null)
+    .reduce((sum, item) => sum + (item.priceHalalas ?? 0) * (cart[item.id] ?? 0), 0);
+  return (
+    <section className="premium-card rounded-[1.6rem] p-5">
+      <h3 className="flex items-center gap-2 text-lg font-bold">
+        <ShoppingBag size={20} className="text-[var(--accent)]" />
+        {t.savedCart}
+      </h3>
+      {count === 0 ? (
+        <p className="mt-2 font-semibold leading-7 text-[var(--dim)]">{t.cartEmptyAccount}</p>
+      ) : (
+        <p className="mt-2 text-lg font-bold">
+          {t.cartSummary(count)}
+          {menu.length > 0 ? (
+            <>
+              {" · "}
+              <Price halalas={total} lang={lang} />
+            </>
+          ) : null}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={onOpenMenu}
+        className="btn-gold mt-4 flex min-h-12 w-full items-center justify-center rounded-full px-6 py-3 text-lg font-bold transition active:scale-95"
+      >
+        {count === 0 ? t.seeMenu : t.goCheckout}
+      </button>
+    </section>
+  );
+}
+
+function AccountView({
+  lang,
+  theme,
+  profile,
+  menu,
+  cart,
+  onThemeChange,
+  onLangChange,
+  onLoggedIn,
+  onProfileUpdated,
+  onAccountDeleted,
+  onOpenOrders,
+  onOpenMenu,
+  onSwitchAccount,
+}: {
+  lang: Lang;
+  theme: "dark" | "light";
+  profile: CustomerProfile | null;
+  menu: MenuItem[];
+  cart: Cart;
+  onThemeChange: (theme: "dark" | "light") => void;
+  onLangChange: (lang: Lang) => void;
+  onLoggedIn: (profile: CustomerProfile) => void;
+  onProfileUpdated: (profile: CustomerProfile) => void;
+  onAccountDeleted: () => void;
+  onOpenOrders: () => void;
+  onOpenMenu: () => void;
+  onSwitchAccount: () => void;
+}) {
+  const t = STR[lang];
+  const [name, setName] = useState(profile?.name ?? "");
+  const [phone, setPhone] = useState(profile?.phone ?? "");
+  const [preferred, setPreferred] = useState<"pickup" | "dine_in">(
+    profile?.preferredFulfillment ?? "pickup",
+  );
+  const [nameError, setNameError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const save = useMutation({
+    mutationFn: (args: {
+      name: string;
+      phone: string;
+      preferredFulfillment: "pickup" | "dine_in";
+      theme: "dark" | "light";
+      lang: Lang;
+    }) => api.updateCustomerProfile(args),
+    onSuccess: (next) => {
+      onProfileUpdated(next);
+      setFeedback({ kind: "ok", text: STR[next.lang].profileSaved });
+    },
+    onError: (err) =>
+      setFeedback({
+        kind: "err",
+        text: lang === "ar" && err instanceof Error ? err.message : t.profileSaveErr,
+      }),
+  });
+
+  // المظهر واللغة يطبَّقان فوراً على الجهاز، ويُحفظان في الحساب مباشرة إن سجّل دخوله
+  const applyTheme = (next: "dark" | "light") => {
+    onThemeChange(next);
+    if (profile && next !== theme) {
+      setFeedback(null);
+      save.mutate({
+        name: name.trim() || profile.name,
+        phone: phone.trim() ? (normalizeSaudiPhone(phone) ?? profile.phone) : "",
+        preferredFulfillment: preferred,
+        theme: next,
+        lang,
+      });
+    }
+  };
+  const applyLang = (next: Lang) => {
+    onLangChange(next);
+    if (profile && next !== lang) {
+      setFeedback(null);
+      save.mutate({
+        name: name.trim() || profile.name,
+        phone: phone.trim() ? (normalizeSaudiPhone(phone) ?? profile.phone) : "",
+        preferredFulfillment: preferred,
+        theme,
+        lang: next,
+      });
+    }
+  };
+
+  const logout = useMutation({ mutationFn: () => api.logoutCustomer() });
+  const deleteAccount = useMutation({
+    mutationFn: () => api.deleteCustomerProfile(),
+    onSuccess: () => {
+      setConfirmDelete(false);
+      onAccountDeleted();
+    },
+    onError: (err) =>
+      setDeleteError(lang === "ar" && err instanceof Error ? err.message : t.deleteErr),
+  });
+
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmDelete(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirmDelete]);
+
+  const themeLangControls = (
+    <div className="grid gap-5">
+      <Segmented
+        label={t.themeLabel}
+        value={theme}
+        disabled={save.isPending}
+        onChange={applyTheme}
+        options={[
+          { key: "light", label: t.lightTheme, icon: <Sun size={18} /> },
+          { key: "dark", label: t.darkTheme, icon: <Moon size={18} /> },
+        ]}
+      />
+      <Segmented
+        label={t.langLabel}
+        value={lang}
+        disabled={save.isPending}
+        onChange={applyLang}
+        options={[
+          { key: "ar", label: "عربي" },
+          { key: "en", label: "English" },
+        ]}
+      />
+    </div>
+  );
+
+  if (!profile) {
+    return (
+      <section className="mx-auto max-w-2xl py-10">
+        <h2 className="font-display text-4xl font-bold">{t.accountTitle}</h2>
+        <p className="mt-2 leading-7 text-[var(--dim)]">{t.accountSub}</p>
+        <div className="premium-card mt-6 rounded-[1.8rem] p-6">
+          <div className="flex items-center gap-4">
+            <CustomerAvatar profile={null} size="lg" />
+            <div className="min-w-0">
+              <p className="text-2xl font-black">{t.guest}</p>
+              <p className="mt-0.5 font-semibold text-[var(--dim)]">{t.guestTitle}</p>
+            </div>
+          </div>
+          <ul className="mt-5 grid gap-2.5">
+            {[t.guestBenefit1, t.guestBenefit2, t.guestBenefit3].map((benefit) => (
+              <li key={benefit} className="flex items-start gap-2.5 font-semibold leading-7">
+                <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/16 text-[var(--accent)]">
+                  <Check size={15} />
+                </span>
+                {benefit}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="mt-5">
+          <AccountBox lang={lang} profile={null} onLoggedIn={onLoggedIn} />
+          <button type="button" onClick={onSwitchAccount} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-full border border-[var(--border)] px-6 py-3 font-bold transition active:scale-95">
+            {t.switchAccount}
+          </button>
+        </div>
+        <section className="premium-card mt-5 rounded-[1.6rem] p-5">
+          <h3 className="mb-4 text-lg font-bold">{t.preferences}</h3>
+          {themeLangControls}
+        </section>
+        <div className="mt-5 grid gap-5">
+          <OrdersSummaryCard lang={lang} profile={null} onOpenOrders={onOpenOrders} />
+          <SavedCartCard lang={lang} menu={menu} cart={cart} onOpenMenu={onOpenMenu} />
+        </div>
+      </section>
+    );
+  }
+
+  const submitSave = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    const normalizedPhone = phone.trim() ? normalizeSaudiPhone(phone) : "";
+    setNameError(trimmedName ? "" : t.errName);
+    setPhoneError(normalizedPhone === null ? t.errPhone : "");
+    if (!trimmedName || normalizedPhone === null) return;
+    setFeedback(null);
+    save.mutate({
+      name: trimmedName,
+      phone: normalizedPhone,
+      preferredFulfillment: preferred,
+      theme,
+      lang,
+    });
+  };
+
+  return (
+    <section className="mx-auto max-w-2xl py-10">
+      <h2 className="font-display text-4xl font-bold">{t.accountTitle}</h2>
+      <p className="mt-2 leading-7 text-[var(--dim)]">{t.accountSub}</p>
+
+      <div className="premium-card mt-6 rounded-[1.8rem] p-6">
+        <div className="flex flex-wrap items-center gap-4">
+          <CustomerAvatar profile={profile} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-2xl font-black">{profile.name || profile.googleName}</p>
+            {profile.email ? (
+              <p dir="ltr" className="mt-0.5 truncate text-start font-semibold text-[var(--dim)]">
+                {profile.email}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/55 px-4 py-3.5">
+            <dt className="text-sm font-bold text-[var(--dim)]">
+              {t.googleNameLabel} · {t.fromGoogle}
+            </dt>
+            <dd className="mt-1 truncate text-base font-bold">{profile.googleName || "—"}</dd>
+          </div>
+          <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/55 px-4 py-3.5">
+            <dt className="text-sm font-bold text-[var(--dim)]">
+              {t.emailLabel} · {t.fromGoogle}
+            </dt>
+            <dd dir="ltr" className="mt-1 truncate text-start text-base font-bold">
+              {profile.email || "—"}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <form className="premium-card mt-5 rounded-[1.6rem] p-5" onSubmit={submitSave} noValidate>
+        <div className="grid gap-5">
+          <Field
+            label={t.displayName}
+            htmlFor="account-name"
+            required
+            requiredWord={t.requiredWord}
+            error={nameError || undefined}
+            errorId="account-name-error"
+          >
+            <input
+              id="account-name"
+              name="name"
+              type="text"
+              maxLength={60}
+              autoComplete="name"
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? "account-name-error" : undefined}
+              className={inputCls + (nameError ? inputErrCls : "")}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameError("");
+              }}
+              placeholder={t.namePh}
+            />
+          </Field>
+          <Field
+            label={t.phone}
+            htmlFor="account-phone"
+            hint={t.phoneHint}
+            hintId="account-phone-hint"
+            error={phoneError || undefined}
+            errorId="account-phone-error"
+          >
+            <input
+              id="account-phone"
+              name="phone"
+              type="tel"
+              maxLength={20}
+              autoComplete="tel"
+              inputMode="tel"
+              aria-invalid={phoneError ? true : undefined}
+              aria-describedby={phoneError ? "account-phone-error" : "account-phone-hint"}
+              className={inputCls + (phoneError ? inputErrCls : "")}
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setPhoneError("");
+              }}
+              onBlur={() => {
+                const normalized = normalizeSaudiPhone(phone);
+                if (normalized) setPhone(normalized);
+              }}
+              placeholder="05xxxxxxxx"
+              dir="ltr"
+            />
+          </Field>
+          <Segmented
+            label={t.preferredOrder}
+            value={preferred}
+            onChange={setPreferred}
+            options={[
+              { key: "dine_in", label: t.dineIn },
+              { key: "pickup", label: t.pickup },
+            ]}
+          />
+          {themeLangControls}
+        </div>
+        {feedback ? (
+          <p
+            role={feedback.kind === "err" ? "alert" : "status"}
+            className={`mt-4 flex items-center gap-2 rounded-2xl px-4 py-3 font-bold leading-7 ${
+              feedback.kind === "ok"
+                ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+                : "bg-red-50 text-red-900 dark:bg-red-950/50 dark:text-red-200"
+            }`}
+          >
+            {feedback.kind === "ok" ? <CheckCircle2 size={20} className="shrink-0" /> : null}
+            {feedback.text}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          disabled={save.isPending}
+          className="btn-gold mt-5 flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-lg font-bold transition active:scale-95 disabled:opacity-50"
+        >
+          {save.isPending ? <Loader2 size={20} className="animate-spin" /> : null}
+          {save.isPending ? t.savingProfile : t.saveProfile}
+        </button>
+      </form>
+
+      <div className="mt-5 grid gap-5">
+        <OrdersSummaryCard lang={lang} profile={profile} onOpenOrders={onOpenOrders} />
+        <SavedCartCard lang={lang} menu={menu} cart={cart} onOpenMenu={onOpenMenu} />
+      </div>
+
+      <section className="premium-card mt-5 rounded-[1.6rem] p-5">
+        <button
+          type="button"
+          onClick={onSwitchAccount}
+          className="mb-3 flex min-h-12 w-full items-center justify-center rounded-full border border-[var(--border)] px-6 py-3 text-lg font-bold transition active:scale-95"
+        >
+          {t.switchAccount}
+        </button>
+        <button
+          type="button"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+          className="flex min-h-12 w-full items-center justify-center rounded-full border border-[var(--border)] px-6 py-3 text-lg font-bold transition active:scale-95 disabled:opacity-50"
+        >
+          {logout.isPending ? t.signingOut : t.logout}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDeleteError("");
+            setConfirmDelete(true);
+          }}
+          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-red-300 px-6 py-3 font-bold text-red-700 transition active:scale-95 dark:border-red-800 dark:text-red-300"
+        >
+          <Trash2 size={19} />
+          {t.deleteAccount}
+        </button>
+      </section>
+
+      {confirmDelete ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+          onClick={() => !deleteAccount.isPending && setConfirmDelete(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            className="premium-card w-full max-w-md rounded-[1.8rem] p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="delete-account-title" className="text-2xl font-black">
+              {t.deleteTitle}
+            </h3>
+            <p className="mt-3 leading-8 text-[var(--dim)]">{t.deleteExplain}</p>
+            {deleteError ? (
+              <p role="alert" className="mt-3 font-bold text-red-600 dark:text-red-300">
+                {deleteError}
+              </p>
+            ) : null}
+            <div className="mt-6 grid gap-3">
+              <button
+                type="button"
+                disabled={deleteAccount.isPending}
+                onClick={() => deleteAccount.mutate()}
+                className="flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-red-600 px-6 py-3.5 text-lg font-bold text-white shadow-lg transition active:scale-95 disabled:opacity-50"
+              >
+                {deleteAccount.isPending ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={19} />}
+                {deleteAccount.isPending ? t.deletingAccount : t.deleteConfirm}
+              </button>
+              <button
+                type="button"
+                disabled={deleteAccount.isPending}
+                onClick={() => setConfirmDelete(false)}
+                className="min-h-12 w-full rounded-full border border-[var(--border)] px-6 py-3 font-bold transition active:scale-95 disabled:opacity-50"
+              >
+                {t.cancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function MyOrdersView({
   lang,
   profile,
   onLoggedIn,
 }: {
   lang: Lang;
-  profile: CustomerProfile;
-  onLoggedIn: (profile: NonNullable<CustomerProfile>) => void;
+  profile: CustomerProfile | null;
+  onLoggedIn: (profile: CustomerProfile) => void;
 }) {
   const t = STR[lang];
   const [deviceOrders, setDeviceOrders] = useState<SavedOrder[]>(() => loadSavedOrders());
@@ -2528,7 +3460,7 @@ function ActiveOrderBanner({
   onOpen,
 }: {
   lang: Lang;
-  profile: CustomerProfile;
+  profile: CustomerProfile | null;
   onOpen: () => void;
 }) {
   const t = STR[lang];
@@ -2679,18 +3611,34 @@ function MenuView({
   loading,
   cart,
   setCart,
+  profile,
 }: {
   lang: Lang;
   menu: MenuItem[];
   loading: boolean;
   cart: Cart;
   setCart: (cart: Cart) => void;
+  profile: CustomerProfile | null;
 }) {
   const t = STR[lang];
   const queryClient = useQueryClient();
-  const [name, setName] = useState(() => loadCustomer().name);
-  const [phone, setPhone] = useState(() => loadCustomer().phone);
-  const [fulfillment, setFulfillment] = useState<"pickup" | "dine_in">("pickup");
+  // تعبئة مسبقة من الحساب ثم من بيانات هذا الجهاز المحفوظة
+  const [name, setName] = useState(() => profile?.name || loadCustomer().name);
+  const [phone, setPhone] = useState(() => profile?.phone || loadCustomer().phone);
+  const [fulfillment, setFulfillment] = useState<"pickup" | "dine_in">(
+    () => profile?.preferredFulfillment ?? "pickup",
+  );
+  // إن وصل الحساب بعد فتح المنيو نعبّي الحقول التي لم يلمسها الزبون فقط،
+  // ولا نطغى أبداً على تعديلاته
+  const checkoutTouchedRef = useRef({ name: false, phone: false, fulfillment: false });
+  const prefilledUidRef = useRef<string | null>(profile?.uid ?? null);
+  useEffect(() => {
+    if (!profile || prefilledUidRef.current === profile.uid) return;
+    prefilledUidRef.current = profile.uid;
+    if (!checkoutTouchedRef.current.name && profile.name) setName(profile.name);
+    if (!checkoutTouchedRef.current.phone && profile.phone) setPhone(profile.phone);
+    if (!checkoutTouchedRef.current.fulfillment) setFulfillment(profile.preferredFulfillment);
+  }, [profile]);
   const [initialSlot] = useState(nextDineInSlot);
   const [dineDate, setDineDate] = useState(initialSlot.date);
   const [dineTime, setDineTime] = useState(initialSlot.time);
@@ -3203,7 +4151,7 @@ function MenuView({
                 key={option.key}
                 type="button"
                 aria-pressed={fulfillment === option.key}
-                onClick={() => { setFulfillment(option.key); clearFieldError("spot"); clearFieldError("time"); }}
+                onClick={() => { checkoutTouchedRef.current.fulfillment = true; setFulfillment(option.key); clearFieldError("spot"); clearFieldError("time"); }}
                 className={`flex-1 rounded-full px-4 py-3 text-base font-bold transition-all duration-300 active:scale-95 ${
                   fulfillment === option.key
                     ? "btn-gold"
@@ -3398,7 +4346,7 @@ function MenuView({
               aria-describedby={fieldErrors.name ? "checkout-name-error" : undefined}
               className={inputCls + (fieldErrors.name ? inputErrCls : "")}
               value={name}
-              onChange={(e) => { setName(e.target.value); clearFieldError("name"); }}
+              onChange={(e) => { checkoutTouchedRef.current.name = true; setName(e.target.value); clearFieldError("name"); }}
               placeholder={t.namePh}
             />
           </Field>
@@ -3414,7 +4362,7 @@ function MenuView({
               aria-describedby={fieldErrors.phone ? "checkout-phone-error" : "checkout-phone-hint"}
               className={inputCls + (fieldErrors.phone ? inputErrCls : "")}
               value={phone}
-              onChange={(e) => { setPhone(e.target.value); clearFieldError("phone"); }}
+              onChange={(e) => { checkoutTouchedRef.current.phone = true; setPhone(e.target.value); clearFieldError("phone"); }}
               onBlur={() => {
                 const normalized = normalizeSaudiPhone(phone);
                 if (normalized) setPhone(normalized);

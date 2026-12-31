@@ -378,23 +378,37 @@ service cloud.firestore {
     }
 
     // ---------- حسابات الزبائن (جوجل فقط، أو ضيف) ----------
-    // ملف الزبون خاص به وحده، ولا يُخزَّن فيه رقم جوال.
+    // ملف الزبون خاص به وحده: الاسم والجوال والتفضيلات قابلة للتعديل
+    // من صاحب الحساب فقط، والجوال بصيغة سعودية أو فارغ.
     match /customers/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(
-             ['name', 'phone', 'createdAt', 'updatedAt'])
+             ['name', 'phone', 'preferredFulfillment', 'theme', 'lang',
+              'createdAt', 'updatedAt'])
         && optText(request.resource.data.name, 60)
-        && request.resource.data.phone == ''
+        && (request.resource.data.phone == ''
+            || request.resource.data.phone.matches('^05[0-9]{8}$'))
+        && request.resource.data.preferredFulfillment in ['pickup', 'dine_in']
+        && request.resource.data.theme in ['dark', 'light']
+        && request.resource.data.lang in ['ar', 'en']
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['name', 'updatedAt'])
+             .hasOnly(['name', 'phone', 'preferredFulfillment', 'theme',
+                       'lang', 'updatedAt'])
         && optText(request.resource.data.name, 60)
+        && (request.resource.data.phone == ''
+            || request.resource.data.phone.matches('^05[0-9]{8}$'))
+        && request.resource.data.get('preferredFulfillment', 'pickup')
+             in ['pickup', 'dine_in']
+        && request.resource.data.get('theme', 'dark') in ['dark', 'light']
+        && request.resource.data.get('lang', 'ar') in ['ar', 'en']
         && request.resource.data.updatedAt == request.time;
-      allow delete: if false;
+      // حذف بيانات الحساب بيد صاحبه (الملف والتفضيلات فقط)
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // ---------- حضور الزبون لتحرير مكانه تلقائياً ----------

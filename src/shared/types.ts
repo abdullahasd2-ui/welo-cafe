@@ -171,6 +171,23 @@ export interface CafeLocation {
   updatedAt: string;
 }
 
+/** ملف حساب الزبون (جوجل) وتفضيلاته القابلة للتعديل في «حسابي». */
+export interface CustomerProfile {
+  uid: string;
+  /** الاسم المعروض القابل للتعديل */
+  name: string;
+  /** اسم جوجل الأصلي — للعرض فقط */
+  googleName: string;
+  /** بريد جوجل — للعرض فقط */
+  email: string;
+  photoURL: string;
+  /** جوال الطلبات القابل للتعديل، أو فارغ */
+  phone: string;
+  preferredFulfillment: "pickup" | "dine_in";
+  theme: "dark" | "light";
+  lang: "ar" | "en";
+}
+
 export interface EntityNote {
   id: string;
   entity: "order" | "reservation";

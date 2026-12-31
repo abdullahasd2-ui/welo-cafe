@@ -1,6 +1,7 @@
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -27,6 +28,7 @@ import {
   normalizeSaudiPhone,
   phoneVerifier,
   type CafeLocation,
+  type CustomerProfile,
   type MenuItem,
   type OrderStatus,
   type ReservationStatus,
@@ -86,11 +88,11 @@ function customerAuthError(err: unknown, fallback: string): Error {
     case "auth/email-already-in-use":
       return new Error("هذا الرقم مسجّل من قبل — سجّل دخولك بدل إنشاء حساب");
     case "auth/account-exists-with-different-credential":
-      return new Error("هذا البريد مسجّل بطريقة دخول أخرى — ادخل بنفس الطريقة الأولى (رقم الجوال وكلمة المرور أو جوجل)");
+      return new Error("هذا البريد مسجّل بطريقة دخول أخرى — ادخل بنفس الطريقة الأولى");
     case "auth/operation-not-allowed":
-      return new Error("تسجيل الدخول بجوجل غير مفعّل بعد من إدارة الكافيه — ادخل برقم جوالك وكلمة المرور");
+      return new Error("تسجيل الدخول بجوجل غير مفعّل بعد من إدارة الكافيه — تابع كضيف");
     case "auth/unauthorized-domain":
-      return new Error("هذا النطاق غير مصرّح لتسجيل الدخول بجوجل بعد — ادخل برقم جوالك وكلمة المرور");
+      return new Error("هذا النطاق غير مصرّح لتسجيل الدخول بجوجل بعد — تابع كضيف");
     case "auth/weak-password":
       return new Error("كلمة المرور ٨ أحرف على الأقل");
     case "auth/too-many-requests":
@@ -102,27 +104,38 @@ function customerAuthError(err: unknown, fallback: string): Error {
   }
 }
 
-/** ينشئ ملف الزبون عند أول دخول (جوجل أو جوال) ويعيد بياناته. */
-async function ensureCustomerProfile(
-  user: User,
-): Promise<{ uid: string; name: string; phone: string }> {
+function toCustomerProfile(user: User, data: Record<string, unknown>): CustomerProfile {
+  return {
+    uid: user.uid,
+    name: String(data.name ?? user.displayName ?? ""),
+    googleName: user.displayName ?? "",
+    email: user.email ?? "",
+    photoURL: user.photoURL ?? "",
+    phone: String(data.phone ?? ""),
+    preferredFulfillment: data.preferredFulfillment === "dine_in" ? "dine_in" : "pickup",
+    theme: data.theme === "light" ? "light" : "dark",
+    lang: data.lang === "en" ? "en" : "ar",
+  };
+}
+
+/** ينشئ ملف الزبون عند أول دخول بجوجل ويعيد بياناته وتفضيلاته. */
+async function ensureCustomerProfile(user: User): Promise<CustomerProfile> {
   const ref = doc(getDb(), "customers", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) {
-    return {
-      uid: user.uid,
-      name: String(snap.data().name ?? ""),
-      phone: String(snap.data().phone ?? ""),
-    };
-  }
-  const name = user.displayName ?? "";
-  await setDoc(ref, {
-    name,
+  if (snap.exists()) return toCustomerProfile(user, snap.data());
+  const initial = {
+    name: user.displayName ?? "",
     phone: "",
+    preferredFulfillment: "pickup",
+    theme: "dark",
+    lang: "ar",
+  };
+  await setDoc(ref, {
+    ...initial,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  return { uid: user.uid, name, phone: "" };
+  return toCustomerProfile(user, initial);
 }
 
 export const api = {
@@ -444,7 +457,7 @@ export const api = {
    * ملكيته حتى يُفعَّل Firebase Phone Auth لاحقاً.
    */
   onCustomerAuthChange(
-    callback: (profile: { uid: string; name: string; phone: string } | null) => void,
+    callback: (profile: CustomerProfile | null) => void,
   ): () => void {
     const auth = getAuth(getFirebaseApp());
     // إكمال تسجيل دخول Google بعد إعادة التوجيه (سفاري/آيفون)
@@ -465,7 +478,7 @@ export const api = {
    * إعادة توجيه كاملة ثم عودة للموقع. الحساب مرتبط بـ uid جوجل،
    * فطلباته تظهر على أي جهاز يدخل منه بنفس حسابه.
    */
-  async loginWithGoogle(): Promise<{ uid: string; name: string; phone: string }> {
+  async loginWithGoogle(): Promise<CustomerProfile> {
     const auth = getAuth(getFirebaseApp());
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
@@ -486,7 +499,7 @@ export const api = {
         // سفاري يحجب النوافذ المنبثقة أحياناً — إعادة توجيه ثم عودة
         await signInWithRedirect(auth, provider);
         // الصفحة ستغادر الآن؛ القيمة لن تُستخدم عملياً
-        return { uid: "", name: "", phone: "" };
+        return { uid: "", name: "", googleName: "", email: "", photoURL: "", phone: "", preferredFulfillment: "pickup", theme: "dark", lang: "ar" };
       }
       throw customerAuthError(err, "تعذّر تسجيل الدخول بجوجل");
     }
@@ -494,6 +507,48 @@ export const api = {
 
   async logoutCustomer(): Promise<{ ok: boolean }> {
     await signOut(getAuth(getFirebaseApp()));
+    return { ok: true };
+  },
+
+  /** تعديل بيانات «حسابي»: الاسم والجوال والتفضيلات — صاحب الحساب فقط. */
+  async updateCustomerProfile(args: {
+    name: string;
+    phone: string;
+    preferredFulfillment: "pickup" | "dine_in";
+    theme: "dark" | "light";
+    lang: "ar" | "en";
+  }): Promise<CustomerProfile> {
+    const user = getAuth(getFirebaseApp()).currentUser;
+    if (!user) throw new Error("سجّل دخولك بجوجل أولاً");
+    const name = args.name.trim().slice(0, 60);
+    if (!name) throw new Error("اكتب اسمك");
+    const phone = args.phone.trim() ? normalizeSaudiPhone(args.phone) : "";
+    if (phone === null) throw new Error("رقم الجوال غير صحيح — مثال: 05xxxxxxxx");
+    const data = {
+      name,
+      phone,
+      preferredFulfillment: args.preferredFulfillment,
+      theme: args.theme,
+      lang: args.lang,
+    };
+    await setDoc(
+      doc(getDb(), "customers", user.uid),
+      { ...data, updatedAt: serverTimestamp() },
+      { merge: true },
+    );
+    return toCustomerProfile(user, data);
+  },
+
+  /**
+   * حذف بيانات الحساب: تُحذف وثيقة الملف والتفضيلات ويُسجَّل الخروج.
+   * سجل الطلبات عند الكافيه يبقى لأغراض التشغيل والمحاسبة.
+   */
+  async deleteCustomerProfile(): Promise<{ ok: boolean }> {
+    const auth = getAuth(getFirebaseApp());
+    const user = auth.currentUser;
+    if (!user) throw new Error("سجّل دخولك بجوجل أولاً");
+    await deleteDoc(doc(getDb(), "customers", user.uid));
+    await signOut(auth);
     return { ok: true };
   },
 
