@@ -8,11 +8,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   Check,
-  CheckCircle2, Coffee,
+  CheckCircle2, ClipboardList, Coffee,
   Crown,
   Home,
   Instagram,
@@ -57,7 +57,7 @@ import { FloorPlan, type PlanSpot } from "../shared/FloorPlan";
 import { Price, RiyalSymbol } from "../shared/Riyal";
 
 
-type View = "home" | "menu" | "contact";
+type View = "home" | "menu" | "orders" | "contact";
 type Cart = Record<string, number>;
 
 const PHONE_DISPLAY = "+966 53 741 6886";
@@ -151,6 +151,42 @@ const STR = {
     progressDetails: "بياناتك", progressSend: "إرسال",
     stepCurrent: "الخطوة الحالية", stepDone: "تمت",
     sheetNote: "صورة واضحة للمنتج كما يصلك قبل ما تطلب.",
+    releaseTitle: "تحرير مكانك تلقائياً",
+    releaseBtn: "فعّل تحرير مكاني تلقائياً عند خروجي",
+    releaseExplain: "إذا فعّلتها وشاركت موقعك، وابتعدت عن الكافيه أكثر من 10 دقائق، يتحرر مكانك تلقائياً ويصير متاحاً لغيرك. موقعك يُحسب على جهازك فقط ولا يُحفظ عندنا، ولازم تبقى هذه الصفحة مفتوحة.",
+    releaseUnavailable: "التحرير التلقائي بالموقع غير مفعّل من الكافيه بعد — إذا غادرت، أخبر الموظف وسيحرر مكانك.",
+    releaseInside: "أنت داخل الكافيه — مكانك محفوظ لك.",
+    releaseOutside: (mins: number, left: number) => `أنت خارج الكافيه منذ ${mins} ${mins === 1 ? "دقيقة" : "دقائق"} — سيتحرر مكانك بعد ${left} ${left === 1 ? "دقيقة" : "دقائق"} إن لم ترجع.`,
+    releaseWaiting: "نحدد موقعك… اسمح بالموقع إذا طلب منك المتصفح.",
+    releaseRequested: "جارٍ تحرير مكانك…",
+    releaseDone: "تم تحرير مكانك — صار متاحاً لغيرك. شكراً لزيارتك!",
+    releaseStop: "إيقاف التفعيل",
+    releaseDenied: "لم تسمح بالموقع، فلا نقدر نعرف خروجك. فعّل إذن الموقع من المتصفح، أو أخبر الموظف عند مغادرتك ليحرر مكانك.",
+    simOutside: "محاكاة: خرجت من الكافيه",
+    simInside: "محاكاة: رجعت للكافيه",
+    simFast: "محاكاة: تقديم 10 دقائق",
+    myOrders: "طلباتي", myOrdersTitle: "طلباتي",
+    myOrdersSub: "طلباتك محفوظة على هذا الجهاز، وبحسابك تظهر على أي جهاز. اضغط أي طلب لتتبعه.",
+    noOrders: "لا طلبات محفوظة بعد — اطلب من المنيو وسيظهر طلبك هنا تلقائياً.",
+    activeOrder: "عندك طلب جارٍ", trackOrder: "تتبع الطلب",
+    orderStatusAr: { new: "وصل للإدارة", accepted: "تم القبول", preparing: "قيد التحضير", ready: "جاهز", completed: "مكتمل", rejected: "مرفوض", cancelled: "ملغي" } as Record<string, string>,
+    recoverTitle: "استعادة طلب من جهاز آخر",
+    recoverSub: "أدخل رقم الطلب ورقم الجوال الذي طلبت به، وسنضيفه لطلباتك هنا.",
+    recoverBtn: "استعد طلبي", recovering: "نتحقق…",
+    recoverOk: "تمت استعادة طلبك وإضافته لطلباتك",
+    recoverTooMany: "محاولات كثيرة — انتظر دقيقة ثم حاول مجدداً",
+    orderCodePh: "مثال: W-ABC12",
+    account: "حسابي", login: "تسجيل الدخول", register: "إنشاء حساب", logout: "تسجيل الخروج",
+    password: "كلمة المرور", passwordPh: "٨ أحرف على الأقل",
+    loginSub: "تابع بجوجل لتشوف طلباتك على أي جهاز، أو ادخل كضيف وطلباتك محفوظة في هذا الجهاز.",
+    registerSub: "حساب برقم جوالك وكلمة مرور — طلباتك تنحفظ وتظهر على أي جهاز بعد الدخول.",
+    noAccount: "ما عندك حساب؟ أنشئ حساباً", haveAccount: "عندك حساب؟ سجّل دخولك",
+    welcomeBack: (name: string) => name ? `هلا ${name}` : "هلا فيك",
+    accountOrdersNote: "طلبات حسابك تظهر هنا على أي جهاز بعد تسجيل الدخول.",
+    removeOrder: "إزالة من هذا الجهاز",
+    guestNote: "أو ادخل كضيف — أنت تتصفح كضيف الآن، وطلبات هذا الجهاز محفوظة هنا فقط.",
+    googleLogin: "المتابعة باستخدام جوجل",
+    orWithPhone: "أو برقم الجوال وكلمة المرور",
   },
   en: {
     home: "Home", order: "Order", call: "Call", contact: "Contact",
@@ -231,6 +267,42 @@ const STR = {
     progressDetails: "Your details", progressSend: "Send",
     stepCurrent: "current step", stepDone: "done",
     sheetNote: "A clear photo of the product as it reaches you.",
+    releaseTitle: "Automatic seat release",
+    releaseBtn: "Release my seat automatically when I leave",
+    releaseExplain: "If you enable this and share your location, your seat is released automatically after you have been away from the café for more than 10 minutes. Your location is calculated on your device only and is never stored by us. Keep this page open.",
+    releaseUnavailable: "Automatic location release is not set up by the café yet — when you leave, tell our staff and they will release your seat.",
+    releaseInside: "You are at the café — your seat is kept for you.",
+    releaseOutside: (mins: number, left: number) => `You have been away for ${mins} ${mins === 1 ? "minute" : "minutes"} — your seat will be released in ${left} ${left === 1 ? "minute" : "minutes"} if you do not return.`,
+    releaseWaiting: "Locating you… allow location if your browser asks.",
+    releaseRequested: "Releasing your seat…",
+    releaseDone: "Your seat has been released — it is now available for others. Thank you for visiting!",
+    releaseStop: "Turn off",
+    releaseDenied: "Location was not allowed, so we cannot tell when you leave. Allow location in your browser, or tell our staff when you leave so they can release your seat.",
+    simOutside: "Simulate: I left the café",
+    simInside: "Simulate: I came back",
+    simFast: "Simulate: skip 10 minutes",
+    myOrders: "My orders", myOrdersTitle: "My orders",
+    myOrdersSub: "Your orders are saved on this device, and with your account they appear on any device. Tap an order to track it.",
+    noOrders: "No saved orders yet — order from the menu and it will appear here automatically.",
+    activeOrder: "You have an active order", trackOrder: "Track order",
+    orderStatusAr: { new: "Received", accepted: "Accepted", preparing: "Preparing", ready: "Ready", completed: "Completed", rejected: "Rejected", cancelled: "Cancelled" } as Record<string, string>,
+    recoverTitle: "Recover an order from another device",
+    recoverSub: "Enter your order number and the mobile you ordered with, and we will add it here.",
+    recoverBtn: "Recover my order", recovering: "Checking…",
+    recoverOk: "Your order was recovered and added to your orders",
+    recoverTooMany: "Too many attempts — wait a minute and try again",
+    orderCodePh: "Example: W-ABC12",
+    account: "Account", login: "Log in", register: "Create account", logout: "Log out",
+    password: "Password", passwordPh: "At least 8 characters",
+    loginSub: "Continue with Google to see your orders on any device, or enter as a guest with orders saved on this device.",
+    registerSub: "An account with your mobile and a password — your orders are saved and appear on any device after login.",
+    noAccount: "No account? Create one", haveAccount: "Have an account? Log in",
+    welcomeBack: (name: string) => name ? `Welcome ${name}` : "Welcome",
+    accountOrdersNote: "Your account orders appear here on any device after login.",
+    removeOrder: "Remove from this device",
+    guestNote: "Or enter as a guest — you are browsing as a guest; this device's orders are saved here only.",
+    googleLogin: "Continue with Google",
+    orWithPhone: "or with mobile number and password",
   },
 };
 
@@ -859,7 +931,28 @@ export function App() {
   }, [theme]);
   const t = STR[lang];
   const [view, setView] = useState<View>("home");
-  const [cart, setCart] = useState<Cart>({});
+  const [cart, setCart] = useState<Cart>(() => loadCart());
+  const [profile, setProfile] = useState<CustomerProfile>(null);
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    } catch {
+      /* تجاهل */
+    }
+  }, [cart]);
+  // حساب الزبون: عند الدخول تُدمج طلبات هذا الجهاز في حسابه
+  useEffect(() => {
+    return api.onCustomerAuthChange((next) => {
+      setProfile(next);
+      if (next) {
+        saveCustomer(next.name, next.phone);
+        const orders = loadSavedOrders().map((o) => ({ code: o.code, phone: o.phone }));
+        if (orders.length > 0) {
+          void api.linkDeviceOrders({ orders }).catch(() => undefined);
+        }
+      }
+    });
+  }, []);
   const home = useQuery({ queryKey: ["home"], queryFn: () => api.getHome() });
   const menu = useMemo(() => home.data?.menu ?? [], [home.data]);
 
@@ -884,6 +977,7 @@ export function App() {
   const tabs: { key: View; label: string; icon: ReactNode }[] = [
     { key: "home", label: t.home, icon: <Home size={20} /> },
     { key: "menu", label: t.order, icon: <Coffee size={20} /> },
+    { key: "orders", label: t.myOrders, icon: <ClipboardList size={20} /> },
     { key: "contact", label: t.contact, icon: <MessageCircle size={20} /> },
   ];
 
@@ -967,6 +1061,9 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-[calc(11.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-28">
+        {view !== "orders" ? (
+          <ActiveOrderBanner lang={lang} profile={profile} onOpen={() => setView("orders")} />
+        ) : null}
         <div key={view} className="animate-page-in">
         {view === "home" && (
           <HomeView
@@ -980,6 +1077,19 @@ export function App() {
         )}
         {view === "menu" && (
           <MenuView lang={lang} menu={menu} loading={home.isPending} cart={cart} setCart={setCart} />
+        )}
+        {view === "orders" && (
+          <MyOrdersView
+            lang={lang}
+            profile={profile}
+            onLoggedIn={(next) => {
+              setProfile(next);
+              const orders = loadSavedOrders().map((o) => ({ code: o.code, phone: o.phone }));
+              if (orders.length > 0) {
+                void api.linkDeviceOrders({ orders }).catch(() => undefined);
+              }
+            }}
+          />
         )}
         {view === "contact" && <ContactView lang={lang} />}
         </div>
@@ -1763,8 +1873,678 @@ function HomeView({
   );
 }
 
+/** المسافة بالمتر بين نقطتين — تُحسب على جهاز الزبون فقط. */
+function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const RELEASE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * تحرير المكان تلقائياً عند خروج العميل: بموافقته يراقب المتصفح موقعه
+ * وهو فاتح صفحة التتبع، والحساب كله على جهازه — لا يُرسل إلا
+ * داخل/خارج والطوابع الزمنية. بعد ١٠ دقائق خارجاً يطلب التحرير
+ * فتنفّذه الإدارة المفتوحة ويتحرر المكان للحجز.
+ */
+function SpotAutoRelease({
+  code,
+  reservationCode,
+  lang,
+}: {
+  code: string;
+  reservationCode: string;
+  lang: Lang;
+}) {
+  const t = STR[lang];
+  const cafe = useQuery({
+    queryKey: ["cafeLocation"],
+    queryFn: () => api.getCafeLocation(),
+    staleTime: 60_000,
+  });
+  const location = cafe.data?.location ?? null;
+  const [enabled, setEnabled] = useState(false);
+  const [inside, setInside] = useState<boolean | null>(null);
+  const [outsideSince, setOutsideSince] = useState<number | null>(null);
+  const [denied, setDenied] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  // محاكاة نسخة العرض فقط: خروج وهمي وتقديم الوقت للعرض
+  const [simOutside, setSimOutside] = useState(false);
+  const stateRef = useRef({ inside, outsideSince, requested });
+  stateRef.current = { inside, outsideSince, requested };
+
+  const report = (nextInside: boolean, since: number | null, release: boolean) => {
+    if (!reservationCode) return;
+    void api
+      .reportPresence({
+        orderCode: code,
+        reservationCode,
+        inside: nextInside,
+        outsideSinceMs: since,
+        releaseRequested: release,
+      })
+      .catch(() => undefined);
+  };
+
+  const applyInside = (nextInside: boolean) => {
+    const prev = stateRef.current;
+    if (prev.inside === nextInside && (nextInside || prev.outsideSince)) return;
+    const since = nextInside ? null : Date.now();
+    setInside(nextInside);
+    setOutsideSince(since);
+    report(nextInside, since, false);
+  };
+
+  useEffect(() => {
+    if (!enabled || !location) return;
+    setDenied(false);
+    if (api.demoPresenceSimulation) {
+      applyInside(!simOutside);
+      return;
+    }
+    if (!("geolocation" in navigator)) {
+      setDenied(true);
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const dist = distanceMeters(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          location.lat,
+          location.lng,
+        );
+        // هامش دقة GPS حتى لا يُحسب الجالس داخلاً خارجاً بالخطأ
+        const effective = Math.max(0, dist - Math.min(pos.coords.accuracy || 0, 50));
+        applyInside(effective <= location.radiusMeters);
+      },
+      () => setDenied(true),
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 30_000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, location, simOutside]);
+
+  // عدّاد الخروج: تحديث كل ثانية، ونبضة حضور كل دقيقة،
+  // وطلب التحرير عند اكتمال ١٠ دقائق خارجاً
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+      const s = stateRef.current;
+      if (s.inside === false && s.outsideSince && !s.requested) {
+        if (Date.now() - s.outsideSince >= RELEASE_AFTER_MS) {
+          setRequested(true);
+          report(false, s.outsideSince, true);
+        }
+      }
+    }, 1000);
+    const heartbeat = window.setInterval(() => {
+      const s = stateRef.current;
+      if (s.inside !== null) report(s.inside, s.outsideSince, s.requested);
+    }, 60_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(heartbeat);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+
+  if (cafe.isLoading) return null;
+  if (!location) {
+    return (
+      <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-4 py-3 text-start">
+        <p className="font-bold">{t.releaseTitle}</p>
+        <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.releaseUnavailable}</p>
+      </div>
+    );
+  }
+  const outsideMs = outsideSince ? Math.max(0, now - outsideSince) : 0;
+  const outsideMins = Math.floor(outsideMs / 60000);
+  const leftMins = Math.max(0, Math.ceil((RELEASE_AFTER_MS - outsideMs) / 60000));
+  return (
+    <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-4 py-3 text-start">
+      <p className="flex items-center gap-2 font-bold">
+        <MapPin size={18} aria-hidden className="text-[var(--accent)]" />
+        {t.releaseTitle}
+      </p>
+      {!enabled ? (
+        <>
+          <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.releaseExplain}</p>
+          <button
+            type="button"
+            onClick={() => setEnabled(true)}
+            className="btn-gold mt-3 flex min-h-12 w-full items-center justify-center rounded-full px-5 py-3 font-bold transition active:scale-95"
+          >
+            {t.releaseBtn}
+          </button>
+        </>
+      ) : (
+        <>
+          <p aria-live="polite" className="mt-1 font-semibold leading-7">
+            {requested
+              ? t.releaseRequested
+              : denied
+                ? t.releaseDenied
+                : inside === null
+                  ? t.releaseWaiting
+                  : inside
+                    ? t.releaseInside
+                    : t.releaseOutside(outsideMins, leftMins)}
+          </p>
+          {api.demoPresenceSimulation && !requested ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSimOutside(!simOutside)}
+                className="min-h-11 rounded-full border border-[var(--border)] px-4 py-2 font-bold transition active:scale-95"
+              >
+                {simOutside ? t.simInside : t.simOutside}
+              </button>
+              {simOutside ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const since = Date.now() - RELEASE_AFTER_MS;
+                    setOutsideSince(since);
+                    stateRef.current = { inside: false, outsideSince: since, requested: false };
+                  }}
+                  className="min-h-11 rounded-full border border-[var(--border)] px-4 py-2 font-bold transition active:scale-95"
+                >
+                  {t.simFast}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {!requested ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEnabled(false);
+                setInside(null);
+                setOutsideSince(null);
+                setSimOutside(false);
+                report(true, null, false);
+              }}
+              className="mt-3 min-h-11 rounded-full border border-[var(--border)] px-4 py-2 font-bold transition active:scale-95"
+            >
+              {t.releaseStop}
+            </button>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- طلباتي: حفظ على الجهاز + حساب + استعادة ---------------- */
+
+export interface SavedOrder {
+  code: string;
+  phone: string;
+  fulfillment: "pickup" | "dine_in";
+  spotLabel: string;
+  date: string;
+  time: string;
+  totalHalalas: number;
+  reservationCode: string;
+  createdAt: string;
+}
+
+const MY_ORDERS_KEY = "welo-my-orders-v1";
+const CART_KEY = "welo-cart-v1";
+const CUSTOMER_KEY = "welo-customer-v1";
+
+function loadSavedOrders(): SavedOrder[] {
+  try {
+    const raw = localStorage.getItem(MY_ORDERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SavedOrder[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((o) => o && o.code) : [];
+  } catch {
+    return [];
+  }
+}
+function persistSavedOrders(orders: SavedOrder[]) {
+  try {
+    localStorage.setItem(MY_ORDERS_KEY, JSON.stringify(orders.slice(0, 20)));
+  } catch {
+    /* التخزين غير متاح — الطلب يبقى برقمه */
+  }
+}
+function saveOrderToDevice(order: SavedOrder) {
+  const rest = loadSavedOrders().filter((o) => o.code !== order.code);
+  persistSavedOrders([order, ...rest]);
+}
+function loadCart(): Cart {
+  try {
+    const raw = localStorage.getItem(CART_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Cart) : {};
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        ([, qty]) => typeof qty === "number" && qty > 0 && qty <= 20,
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+function loadCustomer(): { name: string; phone: string } {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return {
+      name: typeof parsed?.name === "string" ? parsed.name : "",
+      phone: typeof parsed?.phone === "string" ? parsed.phone : "",
+    };
+  } catch {
+    return { name: "", phone: "" };
+  }
+}
+function saveCustomer(name: string, phone: string) {
+  try {
+    localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name, phone }));
+  } catch {
+    /* تجاهل */
+  }
+}
+
+type CustomerProfile = { uid: string; name: string; phone: string } | null;
+
+function SavedOrderCard({
+  order,
+  lang,
+  onTrack,
+  onRemove,
+}: {
+  order: SavedOrder;
+  lang: Lang;
+  onTrack: (order: SavedOrder) => void;
+  onRemove?: (code: string) => void;
+}) {
+  const t = STR[lang];
+  const status = useQuery({
+    queryKey: ["orderStatus", order.code],
+    queryFn: () => api.orderStatus({ code: order.code }),
+    refetchInterval: 10000,
+  });
+  const st = status.data?.status ?? null;
+  const active = st !== null && ["new", "accepted", "preparing", "ready"].includes(st);
+  return (
+    <article
+      className={`premium-card rounded-[1.6rem] p-5 ${active ? "ring-2 ring-[var(--accent)]/50" : ""}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p dir="ltr" className="font-price text-2xl font-bold tracking-wide">{order.code}</p>
+        <span
+          className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+            active
+              ? "bg-[var(--accent)] text-[var(--on-accent)]"
+              : "bg-[var(--surface-2)] text-[var(--dim)]"
+          }`}
+        >
+          {st ? (t.orderStatusAr[st] ?? st) : "…"}
+        </span>
+      </div>
+      <p className="mt-2 font-semibold text-[var(--dim)]">
+        {order.fulfillment === "dine_in"
+          ? `${t.dineIn}${order.spotLabel ? ` · ${order.spotLabel}` : ""}${order.date ? ` · ${order.date}` : ""}${order.time ? ` · ${timeLabel(order.time, lang)}` : ""}`
+          : t.pickup}
+        {" · "}
+        <Price halalas={order.totalHalalas} lang={lang} />
+      </p>
+      {status.data?.spotReleased ? (
+        <p className="mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-300">
+          {t.releaseDone}
+        </p>
+      ) : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onTrack(order)}
+          className="btn-gold flex min-h-12 flex-1 basis-40 items-center justify-center rounded-full px-5 py-3 font-bold transition active:scale-95"
+        >
+          {t.trackOrder}
+        </button>
+        {onRemove ? (
+          <button
+            type="button"
+            onClick={() => onRemove(order.code)}
+            className="min-h-12 rounded-full border border-[var(--border)] px-4 py-3 font-bold transition active:scale-95"
+          >
+            {t.removeOrder}
+          </button>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function AccountBox({
+  lang,
+  profile,
+  onLoggedIn,
+}: {
+  lang: Lang;
+  profile: CustomerProfile;
+  onLoggedIn: (profile: NonNullable<CustomerProfile>) => void;
+}) {
+  const t = STR[lang];
+  const [error, setError] = useState("");
+  const logout = useMutation({ mutationFn: () => api.logoutCustomer() });
+  const google = useMutation({
+    mutationFn: () => api.loginWithGoogle(),
+    onSuccess: (result) => {
+      if (result.uid) {
+        setError("");
+        onLoggedIn(result);
+      }
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : t.errOrder),
+  });
+
+  if (profile) {
+    return (
+      <div className="premium-card rounded-[1.6rem] p-5">
+        <p className="text-lg font-bold">{t.welcomeBack(profile.name)}</p>
+        <p className="mt-1 font-semibold text-[var(--dim)]">{t.accountOrdersNote}</p>
+        <button
+          type="button"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+          className="mt-4 min-h-12 rounded-full border border-[var(--border)] px-6 py-3 font-bold transition active:scale-95 disabled:opacity-50"
+        >
+          {t.logout}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="premium-card rounded-[1.6rem] p-5">
+      <p className="text-lg font-bold">{t.account}</p>
+      <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.loginSub}</p>
+      <button
+        type="button"
+        disabled={google.isPending}
+        onClick={() => google.mutate()}
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full border border-[var(--border)] bg-white px-6 py-3 text-lg font-bold text-[#1f1f1f] shadow transition active:scale-95 disabled:opacity-50"
+      >
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden>
+          <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+          <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+          <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+        </svg>
+        {google.isPending ? "…" : t.googleLogin}
+      </button>
+      {error ? (
+        <p role="alert" className="mt-3 font-semibold text-red-500">{error}</p>
+      ) : null}
+      <p className="mt-3 text-center text-sm text-[var(--dim)]">{t.guestNote}</p>
+    </div>
+  );
+}
+
+function MyOrdersView({
+  lang,
+  profile,
+  onLoggedIn,
+}: {
+  lang: Lang;
+  profile: CustomerProfile;
+  onLoggedIn: (profile: NonNullable<CustomerProfile>) => void;
+}) {
+  const t = STR[lang];
+  const [deviceOrders, setDeviceOrders] = useState<SavedOrder[]>(() => loadSavedOrders());
+  const [tracking, setTracking] = useState<SavedOrder | null>(null);
+  const [recoverCode, setRecoverCode] = useState("");
+  const [recoverPhone, setRecoverPhone] = useState(() => loadCustomer().phone);
+  const [recoverError, setRecoverError] = useState("");
+  const [recoverOk, setRecoverOk] = useState("");
+  const attemptsRef = useRef<{ count: number; until: number }>({ count: 0, until: 0 });
+
+  const accountOrders = useQuery({
+    queryKey: ["myAccountOrders", profile?.uid ?? ""],
+    queryFn: () => api.getMyAccountOrders(),
+    enabled: Boolean(profile),
+    refetchInterval: profile ? 15000 : false,
+  });
+
+  const merged = useMemo(() => {
+    const byCode = new Map<string, SavedOrder>();
+    for (const o of deviceOrders) byCode.set(o.code, o);
+    for (const o of accountOrders.data?.orders ?? []) {
+      if (!byCode.has(o.code)) {
+        byCode.set(o.code, {
+          code: o.code,
+          phone: profile?.phone ?? "",
+          fulfillment: o.fulfillment,
+          spotLabel: o.spotLabel,
+          date: o.date,
+          time: o.time,
+          totalHalalas: o.totalHalalas,
+          reservationCode: o.reservationCode,
+          createdAt: o.createdAt,
+        });
+      }
+    }
+    return [...byCode.values()].sort((a, b) =>
+      (b.createdAt || "").localeCompare(a.createdAt || ""),
+    );
+  }, [deviceOrders, accountOrders.data, profile?.phone]);
+
+  const recover = useMutation({
+    mutationFn: () => api.recoverOrder({ code: recoverCode, phone: recoverPhone }),
+    onSuccess: (result) => {
+      attemptsRef.current = { count: 0, until: 0 };
+      const saved: SavedOrder = {
+        code: result.code,
+        phone: normalizeSaudiPhone(recoverPhone) ?? recoverPhone,
+        fulfillment: result.fulfillment,
+        spotLabel: result.spotLabel,
+        date: result.date,
+        time: result.time,
+        totalHalalas: result.totalHalalas,
+        reservationCode: result.reservationCode,
+        createdAt: new Date().toISOString(),
+      };
+      saveOrderToDevice(saved);
+      setDeviceOrders(loadSavedOrders());
+      setRecoverError("");
+      setRecoverOk(t.recoverOk);
+      setTracking(saved);
+      // إن كان مسجلاً وبنفس الرقم، يُدمج في حسابه أيضاً
+      if (profile) void api.linkDeviceOrders({ orders: [{ code: result.code, phone: saved.phone }] }).catch(() => undefined);
+    },
+    onError: (err) => {
+      attemptsRef.current.count += 1;
+      if (attemptsRef.current.count >= 5) {
+        attemptsRef.current.until = Date.now() + 60_000;
+        attemptsRef.current.count = 0;
+      }
+      setRecoverOk("");
+      setRecoverError(err instanceof Error ? err.message : t.errOrder);
+    },
+  });
+
+  if (tracking) {
+    return (
+      <section className="mx-auto max-w-lg py-10">
+        <button
+          type="button"
+          onClick={() => setTracking(null)}
+          className="min-h-11 rounded-full border border-[var(--border)] px-5 py-2 font-bold transition active:scale-95"
+        >
+          ← {t.myOrders}
+        </button>
+        <div className="premium-card mx-auto mt-5 max-w-md rounded-[1.8rem] border-dashed p-6 text-center">
+          <p className="text-sm font-bold text-[var(--dim)]">{t.orderCode}</p>
+          <p dir="ltr" className="font-price gold-text mt-1 text-5xl font-bold leading-tight tracking-[0.08em]">
+            {tracking.code}
+          </p>
+          <p className="mt-2 font-bold text-[var(--accent)]">
+            <Price halalas={tracking.totalHalalas} lang={lang} /> · {t.payOnPickup}
+          </p>
+        </div>
+        <OrderTracking
+          code={tracking.code}
+          lang={lang}
+          reservationCode={tracking.reservationCode}
+        />
+      </section>
+    );
+  }
+
+  return (
+    <section className="mx-auto max-w-2xl py-10">
+      <h2 className="font-display text-4xl font-bold">{t.myOrdersTitle}</h2>
+      <p className="mt-2 leading-7 text-[var(--dim)]">{t.myOrdersSub}</p>
+      <div className="mt-6">
+        <AccountBox lang={lang} profile={profile} onLoggedIn={onLoggedIn} />
+      </div>
+      <div className="mt-6 grid gap-4">
+        {merged.length === 0 ? (
+          <p className="premium-card rounded-[1.6rem] p-6 text-center font-semibold text-[var(--dim)]">
+            {t.noOrders}
+          </p>
+        ) : (
+          merged.map((order) => (
+            <SavedOrderCard
+              key={order.code}
+              order={order}
+              lang={lang}
+              onTrack={setTracking}
+              onRemove={
+                deviceOrders.some((o) => o.code === order.code)
+                  ? (code) => {
+                      const next = loadSavedOrders().filter((o) => o.code !== code);
+                      persistSavedOrders(next);
+                      setDeviceOrders(next);
+                    }
+                  : undefined
+              }
+            />
+          ))
+        )}
+      </div>
+      <form
+        className="premium-card mt-6 rounded-[1.6rem] p-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (Date.now() < attemptsRef.current.until) {
+            setRecoverError(t.recoverTooMany);
+            return;
+          }
+          setRecoverError("");
+          setRecoverOk("");
+          recover.mutate();
+        }}
+      >
+        <p className="text-lg font-bold">{t.recoverTitle}</p>
+        <p className="mt-1 text-sm leading-6 text-[var(--dim)]">{t.recoverSub}</p>
+        <label className="mt-4 block">
+          <span className={labelCls}>{t.orderCode}</span>
+          <input
+            className={inputCls}
+            value={recoverCode}
+            onChange={(e) => setRecoverCode(e.target.value.toUpperCase())}
+            placeholder={t.orderCodePh}
+            dir="ltr"
+            autoComplete="off"
+          />
+        </label>
+        <label className="mt-3 block">
+          <span className={labelCls}>{t.phone}</span>
+          <input
+            className={inputCls}
+            value={recoverPhone}
+            onChange={(e) => setRecoverPhone(e.target.value)}
+            placeholder="05xxxxxxxx"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            dir="ltr"
+          />
+        </label>
+        {recoverError ? (
+          <p role="alert" className="mt-3 font-semibold text-red-500">{recoverError}</p>
+        ) : null}
+        {recoverOk ? (
+          <p role="status" className="mt-3 font-semibold text-emerald-600 dark:text-emerald-300">
+            {recoverOk}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          disabled={recover.isPending}
+          className="btn-gold mt-4 flex min-h-12 w-full items-center justify-center rounded-full px-6 py-3 text-lg font-bold transition active:scale-95 disabled:opacity-50"
+        >
+          {recover.isPending ? t.recovering : t.recoverBtn}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** شريط طلب جارٍ يظهر عند إعادة فتح الموقع إن كان للزبون طلب نشط. */
+function ActiveOrderBanner({
+  lang,
+  profile,
+  onOpen,
+}: {
+  lang: Lang;
+  profile: CustomerProfile;
+  onOpen: () => void;
+}) {
+  const t = STR[lang];
+  const [deviceOrders] = useState<SavedOrder[]>(() => loadSavedOrders());
+  const accountOrders = useQuery({
+    queryKey: ["myAccountOrders", profile?.uid ?? ""],
+    queryFn: () => api.getMyAccountOrders(),
+    enabled: Boolean(profile),
+    refetchInterval: profile ? 15000 : false,
+  });
+  const codes = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of deviceOrders.slice(0, 5)) set.add(o.code);
+    for (const o of accountOrders.data?.orders.slice(0, 5) ?? []) set.add(o.code);
+    return [...set].slice(0, 6);
+  }, [deviceOrders, accountOrders.data]);
+  const statuses = useQueries({
+    queries: codes.map((code) => ({
+      queryKey: ["orderStatus", code],
+      queryFn: () => api.orderStatus({ code }),
+      refetchInterval: 10000,
+    })),
+  });
+  const activeIndex = statuses.findIndex((q) =>
+    ["new", "accepted", "preparing", "ready"].includes(q.data?.status ?? ""),
+  );
+  if (activeIndex < 0) return null;
+  const code = codes[activeIndex]!;
+  const st = statuses[activeIndex]?.data?.status ?? "";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="animate-alert-pulse mt-4 flex min-h-14 w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] px-5 py-3 font-bold shadow-lg transition active:scale-95"
+    >
+      <span>{t.activeOrder}</span>
+      <span dir="ltr" className="font-price text-lg">{code}</span>
+      <span className="text-[var(--accent)]">{t.orderStatusAr[st] ?? st}</span>
+      <span className="underline underline-offset-4">{t.trackOrder}</span>
+    </button>
+  );
+}
+
 /** تتبع حي لحالة الطلب بعد إرساله: قبول الإدارة ووقت التحضير والجاهزية. */
-function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
+function OrderTracking({ code, lang, reservationCode: reservationCodeProp }: { code: string; lang: Lang; reservationCode?: string }) {
   const status = useQuery({
     queryKey: ["orderStatus", code],
     queryFn: () => api.orderStatus({ code }),
@@ -1793,6 +2573,7 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
             : data.status === "rejected" ? "Sorry, we could not accept this order" : "Order cancelled"}
         </p>
         {data.rejectReason ? <p className="mt-1 leading-7">{data.rejectReason}</p> : null}
+        {data.spotReleased ? <p className="mt-1 font-bold">{STR[lang].releaseDone}</p> : null}
       </div>
     );
   }
@@ -1828,6 +2609,19 @@ function OrderTracking({ code, lang }: { code: string; lang: Lang }) {
             ? `محلي — مكانك: ${data.spotLabel}، يوم ${data.date} الساعة ${timeLabel(data.time, lang)}`
             : `Dine-in — your seat: ${data.spotLabel}, on ${data.date} at ${timeLabel(data.time, lang)}`}
         </p>
+      ) : null}
+      {dineIn && data?.spotReleased ? (
+        <p role="status" className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 font-bold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+          {STR[lang].releaseDone}
+        </p>
+      ) : dineIn &&
+        data &&
+        ["new", "accepted", "preparing", "ready"].includes(data.status ?? "") ? (
+        <SpotAutoRelease
+          code={code}
+          reservationCode={data.reservationCode || reservationCodeProp || ""}
+          lang={lang}
+        />
       ) : null}
       <p aria-live="polite" className="mt-4 font-semibold leading-7 text-[var(--accent)]">
         {data?.status === "ready"
@@ -1865,8 +2659,8 @@ function MenuView({
 }) {
   const t = STR[lang];
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(() => loadCustomer().name);
+  const [phone, setPhone] = useState(() => loadCustomer().phone);
   const [fulfillment, setFulfillment] = useState<"pickup" | "dine_in">("pickup");
   const [initialSlot] = useState(nextDineInSlot);
   const [dineDate, setDineDate] = useState(initialSlot.date);
@@ -2003,6 +2797,20 @@ function MenuView({
       }),
     onSuccess: (result) => {
       submittingRef.current = false;
+      // يُحفظ الطلب على الجهاز فوراً: إغلاق الموقع وإعادة فتحه
+      // يعيدانه في «طلباتي» مع شريط الطلب الجاري
+      saveOrderToDevice({
+        code: result.code,
+        phone: normalizeSaudiPhone(phone) ?? phone.trim(),
+        fulfillment,
+        spotLabel: result.spotLabel,
+        date: result.date,
+        time: result.time,
+        totalHalalas: result.totalHalalas,
+        reservationCode: result.reservationCode,
+        createdAt: new Date().toISOString(),
+      });
+      saveCustomer(name.trim(), normalizeSaudiPhone(phone) ?? phone.trim());
       setDone(result);
       setCart({});
       setFieldErrors({});
@@ -2082,7 +2890,7 @@ function MenuView({
               : `Dine-in — your seat is reserved with your order: ${done.spotLabel}, on ${done.date} at ${timeLabel(done.time, lang)}${done.guests ? `, ${done.guests} guests` : ""}. Mention your order number on arrival and take your seat.`}
           </p>
         ) : null}
-        <OrderTracking code={done.code} lang={lang} />
+        <OrderTracking code={done.code} lang={lang} reservationCode={done.reservationCode} />
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <a
             href={WHATSAPP}

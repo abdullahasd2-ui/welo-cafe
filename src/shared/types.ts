@@ -14,6 +14,62 @@ export function spotDesc(label: string): string {
   const m = label.match(/^W\d+\s*·\s*(.+)$/);
   return m ? m[1]!.trim() : "";
 }
+/** تطبيع جوال سعودي للصيغة المحلية 05xxxxxxxx أو null. */
+export function normalizeSaudiPhone(raw: string): string | null {
+  const western = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  let digits = western.replace(/[^0-9]/g, "");
+  if (digits.startsWith("00966")) digits = digits.slice(5);
+  else if (digits.startsWith("966")) digits = digits.slice(3);
+  if (/^5\d{8}$/.test(digits)) digits = `0${digits}`;
+  return /^05\d{8}$/.test(digits) ? digits : null;
+}
+
+/**
+ * بصمة تحقق لاستعادة الطلب من جهاز آخر: PBKDF2-HMAC-SHA256
+ * (١٢٠ ألف تكرار) للجوال المطبّع بملح رقم الطلب. تُخزَّن في وثيقة
+ * حالة الطلب العامة بدل رقم الجوال نفسه، فلا يظهر الجوال علناً،
+ * والتحقق يكون بإدخال الجوال + رقم الطلب معاً.
+ */
+export async function phoneVerifier(orderCode: string, phone: string): Promise<string> {
+  const normalized = normalizeSaudiPhone(phone) ?? phone.replace(/\D/g, "");
+  const material = `welo:${orderCode.trim().toUpperCase()}:${normalized}`;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(material),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: new TextEncoder().encode(`welo-salt:${orderCode.trim().toUpperCase()}`),
+        iterations: 120_000,
+        hash: "SHA-256",
+      },
+      key,
+      256,
+    );
+    return [...new Uint8Array(bits)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    // بيئة بلا WebCrypto (نادر): بصمة احتياطية ثابتة بنفس الشكل
+    let out = "";
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let round = 0; round < 8; round++) {
+      for (const ch of material + round) {
+        h1 = Math.imul(h1 ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+        h2 = Math.imul(h2 + ch.charCodeAt(0), 0x85ebca6b) >>> 0;
+      }
+      out += h1.toString(16).padStart(8, "0");
+    }
+    return out.slice(0, 64);
+  }
+}
+
 export function seatsText(capacity: number, lang: "ar" | "en"): string {
   if (lang === "en") return capacity === 1 ? "seats 1 person" : `seats ${capacity} people`;
   return capacity === 1 ? "يسع شخصاً واحداً" : capacity === 2 ? "يسع شخصين" : `يسع ${capacity} أشخاص`;
@@ -65,6 +121,10 @@ export interface Order {
   dineInTime?: string;
   guests?: number | null;
   reservationCode?: string;
+  /** حُرّر المكان (خروج العميل أو زر الموظف) */
+  spotReleased?: boolean;
+  /** حساب الزبون المرتبط بالطلب، أو فارغ للضيف */
+  customerUid?: string;
   notes: string;
   totalHalalas: number;
   status: OrderStatus;
@@ -87,12 +147,27 @@ export interface Reservation {
   tableNo: number | null;
   spotId: string | null;
   spotLabel: string;
+  spotReleased?: boolean;
   section: "families" | "youth" | "any";
   notes: string;
   status: ReservationStatus;
   rejectReason: string;
   handledBy: string;
   createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * موقع الكافيه كما يضبطه المدير من داخل الكافيه (زر «استخدم موقعي
+ * الحالي») — يُستخدم فقط لحساب داخل/خارج نطاق الكافيه على جهاز
+ * الزبون نفسه لتحرير مكانه تلقائياً بعد خروجه ١٠ دقائق.
+ * لا يُخزَّن موقع الزبون أبداً.
+ */
+export interface CafeLocation {
+  lat: number;
+  lng: number;
+  /** نطاق اعتبار الزبون داخل الكافيه بالمتر */
+  radiusMeters: number;
   updatedAt: string;
 }
 
@@ -127,6 +202,8 @@ export interface AuditEntry {
 
 export interface Dashboard {
   actor: { id: string; name: string; username: string | null; role: Role };
+  /** موقع الكافيه المضبوط من المدير، أو null إن لم يُضبط بعد */
+  cafeLocation: CafeLocation | null;
   orders: Order[];
   reservations: Reservation[];
   menu: MenuItem[];

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, BellOff, CalendarCheck, Check, ChefHat, ClipboardList, Coffee,
-  LogOut, PackageCheck, Phone, Plus, Search, ShieldCheck, Trash2,
+  LogOut, MapPin, PackageCheck, Phone, Plus, Search, ShieldCheck, Trash2,
   Users, Volume2, X,
 } from "lucide-react";
 import { api } from "../shared/adminApi";
@@ -787,6 +787,7 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
   const late = ["new", "accepted", "preparing"].includes(order.status) && ageMins >= 15;
   const act = (status: Order["status"], extra?: { prepMinutes?: number; reason?: string }) =>
     mutation.mutate({ status, ...extra });
+  const release = useAdminMutation(() => api.adminReleaseSpot({ orderId: order.id }));
   return (
     <article
       className={`rounded-[1.8rem] border bg-[var(--surface)] p-5 shadow-sm ${
@@ -915,7 +916,26 @@ function OrderCard({ order, data, token, now }: { order: Order; data: Dashboard;
             <X size={17} /> إلغاء الطلب
           </button>
         ) : null}
+        {order.fulfillment === "dine_in" &&
+        ["new", "accepted", "preparing", "ready"].includes(order.status) ? (
+          <button
+            type="button"
+            disabled={release.mutation.isPending}
+            onClick={() =>
+              ask({
+                title: `تحرير المكان ${order.spotLabel ? spotCode(order.spotLabel) : ""}؟`,
+                body: `غادر ${order.customerName} الكافيه؟ سيتحرر مكانه فوراً ويصير متاحاً للحجز، ويُحدَّث تتبعه.`,
+                confirmLabel: "نعم، حرّر المكان",
+                onConfirm: () => release.mutation.mutate(undefined),
+              })
+            }
+            className="flex min-h-[52px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full border-2 border-emerald-500 px-6 py-3 text-lg font-bold text-emerald-300 transition active:scale-95 disabled:opacity-50"
+          >
+            <MapPin size={18} /> حرّر المكان
+          </button>
+        ) : null}
       </div>
+      {release.error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-300">{release.error}</p> : null}
       {rejecting ? (
         <form
           className="mt-3"
@@ -1064,6 +1084,7 @@ function ReservationCard({
       date?: string; guests?: number; reason?: string;
     }) => api.adminUpdateReservation({ id: r.id, ...args }),
   );
+  const release = useAdminMutation(() => api.adminReleaseSpot({ reservationId: r.id }));
   return (
     <article
       className={`rounded-[1.8rem] border bg-[var(--surface)] p-5 shadow-sm ${
@@ -1134,9 +1155,25 @@ function ReservationCard({
             <button type="button" aria-expanded={rejecting} onClick={() => setRejecting(!rejecting)} className={btnDanger}>
               <X size={17} /> {r.status === "pending" ? "رفض" : "إلغاء"}
             </button>
+            <button
+              type="button"
+              disabled={release.mutation.isPending}
+              onClick={() =>
+                ask({
+                  title: `تحرير المكان ${r.spotLabel ? spotCode(r.spotLabel) : ""}؟`,
+                  body: `غادر ${r.customerName} الكافيه؟ سيتحرر مكانه فوراً ويصير متاحاً للحجز، ويُحدَّث تتبعه.`,
+                  confirmLabel: "نعم، حرّر المكان",
+                  onConfirm: () => release.mutation.mutate(undefined),
+                })
+              }
+              className="flex min-h-[52px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full border-2 border-emerald-500 px-6 py-3 text-lg font-bold text-emerald-300 transition active:scale-95 disabled:opacity-50"
+            >
+              <MapPin size={18} /> حرّر المكان
+            </button>
           </>
         ) : null}
       </div>
+      {release.error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-300">{release.error}</p> : null}
       {editing ? (
         <form
           className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-4"
@@ -1670,6 +1707,125 @@ function StaffForm({
   );
 }
 
+/**
+ * موقع الكافيه لتحرير المكان تلقائياً: المدير يضبطه وهو داخل الكافيه
+ * بزر «استخدم موقعي الحالي»، مع نطاق بالمتر. بدونه لا يعمل التحرير
+ * التلقائي بموقع الزبون ويبقى زر الموظف «حرّر المكان».
+ */
+function CafeLocationCard({ data, role }: { data: Dashboard; role: Role }) {
+  const loc = data.cafeLocation;
+  const [radius, setRadius] = useState(loc?.radiusMeters ?? 120);
+  const [geoError, setGeoError] = useState("");
+  const [locating, setLocating] = useState(false);
+  const { ask, dialog } = useConfirm();
+  const save = useAdminMutation(
+    (args: { lat: number; lng: number; radiusMeters: number } | { clear: true }) =>
+      api.adminSaveCafeLocation(args),
+  );
+  useEffect(() => {
+    if (loc) setRadius(loc.radiusMeters);
+  }, [loc?.radiusMeters]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const useMyLocation = () => {
+    setGeoError("");
+    if (!("geolocation" in navigator)) {
+      setGeoError("هذا المتصفح لا يدعم تحديد الموقع — جرّب من جوالك وأنت داخل الكافيه.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        save.mutation.mutate({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          radiusMeters: radius,
+        });
+      },
+      () => {
+        setLocating(false);
+        setGeoError("تعذّر تحديد موقعك — اسمح بالموقع من المتصفح وأنت داخل الكافيه ثم حاول مجدداً.");
+      },
+      { enableHighAccuracy: true, timeout: 20_000 },
+    );
+  };
+
+  return (
+    <div className="mt-5 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+      <p className="flex flex-wrap items-center gap-2 text-lg font-bold">
+        <MapPin size={20} aria-hidden className="text-[var(--accent)]" />
+        موقع الكافيه — تحرير المكان تلقائياً عند خروج العميل
+        <span className={`rounded-full px-3 py-1 text-sm font-bold ${loc ? BADGE_GOOD : BADGE_WARN}`}>
+          {loc ? "مضبوط ومفعّل" : "غير مضبوط بعد"}
+        </span>
+      </p>
+      <p className="mt-1.5 max-w-2xl leading-7 text-[var(--dim)]">
+        {loc
+          ? `إذا فعّل العميل التحرير التلقائي من صفحة تتبع طلبه وابتعد عن الكافيه أكثر من ١٠ دقائق، يتحرر مكانه تلقائياً. النطاق الحالي ${loc.radiusMeters} متر حول الكافيه.`
+          : "اضبطه مرة واحدة وأنت داخل الكافيه: بعدها يقدر العميل يفعّل من صفحة تتبع طلبه تحرير مكانه تلقائياً إذا ابتعد أكثر من ١٠ دقائق. بدون ضبطه يبقى التحرير بزر الموظف «حرّر المكان»."}
+      </p>
+      {role === "manager" ? (
+        <div className="mt-4 flex flex-wrap items-end gap-2">
+          <label className="text-sm font-bold">
+            النطاق بالمتر
+            <input
+              aria-label="نطاق الكافيه بالمتر"
+              type="number"
+              min={30}
+              max={1000}
+              step={10}
+              className={`${inputCls} mt-1 w-32 text-center`}
+              value={radius}
+              onChange={(e) => setRadius(Math.max(30, Math.min(1000, Number(e.target.value) || 120)))}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={locating || save.mutation.isPending}
+            onClick={useMyLocation}
+            className={`${btnPrimary} min-h-[52px] flex-1 basis-56 text-lg`}
+          >
+            <MapPin size={18} />
+            {locating ? "نحدد موقعك…" : "استخدم موقعي الحالي كموقع الكافيه"}
+          </button>
+          {loc && radius !== loc.radiusMeters ? (
+            <button
+              type="button"
+              disabled={save.mutation.isPending}
+              onClick={() => save.mutation.mutate({ lat: loc.lat, lng: loc.lng, radiusMeters: radius })}
+              className={btnGhost}
+            >
+              حفظ النطاق
+            </button>
+          ) : null}
+          {loc ? (
+            <button
+              type="button"
+              disabled={save.mutation.isPending}
+              onClick={() =>
+                ask({
+                  title: "إزالة موقع الكافيه؟",
+                  body: "سيتوقف التحرير التلقائي بموقع العميل، ويبقى زر الموظف «حرّر المكان» شغالاً.",
+                  confirmLabel: "نعم، أزل الموقع",
+                  onConfirm: () => save.mutation.mutate({ clear: true }),
+                })
+              }
+              className={btnDanger}
+            >
+              إزالة الموقع
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">ضبط موقع الكافيه بيد المدير.</p>
+      )}
+      {geoError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-300">{geoError}</p> : null}
+      {save.error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-300">{save.error}</p> : null}
+      {dialog}
+    </div>
+  );
+}
+
 function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: string; role: Role; now: number }) {
   const [open, setOpen] = useState(false);
   const sync = useAdminMutation(() => api.seedInitialData());
@@ -1729,6 +1885,7 @@ function SpotsSection({ data, token, role, now }: { data: Dashboard; token?: str
       {sync.error ? (
         <p role="alert" className="mt-2 text-sm font-semibold text-red-300">{sync.error}</p>
       ) : null}
+      <CafeLocationCard data={data} role={role} />
       {dialog}
       {open ? (
         <>

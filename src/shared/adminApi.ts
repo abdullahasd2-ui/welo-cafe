@@ -15,6 +15,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   where,
   writeBatch,
@@ -28,6 +29,7 @@ import { friendlyError, holdId, riyadhDate, timeSlots, tsToIso } from "./core";
 import { firebaseConfig, getDb, getFirebaseApp } from "./firebase";
 import type {
   AuditEntry,
+  CafeLocation,
   Dashboard,
   EntityNote,
   MenuItem,
@@ -168,6 +170,7 @@ async function cancelLinkedReservationInBatch(
       spotLabel: reservation.spotLabel,
       date: reservation.date,
       time: reservation.time,
+      spotReleased: true,
       updatedAt: serverTimestamp(),
     },
     { merge: true },
@@ -221,6 +224,7 @@ async function cancelLinkedOrderInBatch(
       prepMinutes: order.prepMinutes,
       rejectReason,
       totalHalalas: order.totalHalalas,
+      spotReleased: true,
       updatedAt: serverTimestamp(),
     },
     { merge: true },
@@ -234,6 +238,214 @@ async function cancelLinkedOrderInBatch(
     `أُلغي تلقائياً مع الحجز ${reservation.code}${reason ? ` · ${reason}` : ""}`,
   );
   return true;
+}
+
+
+/** إكمال طلب محلي ينهي حجزه المرتبط ويحرر مكانه بنفس الدفعة. */
+async function completeLinkedReservationInBatch(
+  batch: WriteBatch,
+  actor: Actor,
+  order: Order,
+): Promise<boolean> {
+  const reservation = await findReservationByCode(order.reservationCode ?? "");
+  if (!reservation) return false;
+  if (!["pending", "confirmed", "seated"].includes(reservation.status)) return false;
+  const db = getDb();
+  batch.update(doc(db, "reservations", reservation.id), {
+    status: "completed",
+    handledBy: actor.name,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(
+    doc(db, "reservationStatus", reservation.code),
+    {
+      code: reservation.code,
+      reservationId: reservation.id,
+      status: "completed",
+      rejectReason: reservation.rejectReason,
+      tableNo: reservation.tableNo,
+      spotLabel: reservation.spotLabel,
+      date: reservation.date,
+      time: reservation.time,
+      spotReleased: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  const holdRef = doc(
+    db,
+    "spotHolds",
+    holdId(reservation.date, reservation.time, reservation.spotId, reservation.tableNo),
+  );
+  const holdSnap = await getDoc(holdRef);
+  if (holdSnap.exists() && holdSnap.data().reservationId === reservation.id) {
+    batch.delete(holdRef);
+  }
+  auditInBatch(
+    batch, actor, "reservation", reservation.code, "حجز منتهٍ",
+    `انتهى مع إكمال الطلب ${order.code} وحُرّر المكان`,
+  );
+  return true;
+}
+
+/**
+ * تحرير المكان: الحجز ينتهي (مكتمل إن كان مؤكداً/حاضراً، ملغي إن كان
+ * بانتظار التأكيد)، وثيقة حجز المكان تُحذف فيصير متاحاً للحجز فوراً،
+ * والطلب المرتبط يُكمل إن كان جاهزاً أو يُلغى إن لم يُستلم بعد.
+ * يُستخدم بزر الموظف «حرّر المكان» وبالتحرير التلقائي عند خروج العميل.
+ */
+function releaseSpotInBatch(
+  batch: WriteBatch,
+  actor: Actor,
+  reservation: Reservation,
+  order: Order | null,
+  source: "staff" | "auto",
+  deleteHold: boolean,
+): { released: boolean; detail: string } {
+  if (!["pending", "confirmed", "seated"].includes(reservation.status)) {
+    return { released: false, detail: "" };
+  }
+  const db = getDb();
+  const reason =
+    source === "auto"
+      ? "حُرّر المكان تلقائياً — العميل خارج الكافيه أكثر من ١٠ دقائق"
+      : "حرّر الموظف المكان — غادر العميل";
+  const nextResStatus: ReservationStatus =
+    reservation.status === "pending" ? "cancelled" : "completed";
+  batch.update(doc(db, "reservations", reservation.id), {
+    status: nextResStatus,
+    rejectReason: nextResStatus === "cancelled" ? reason : reservation.rejectReason,
+    handledBy: actor.name,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(
+    doc(db, "reservationStatus", reservation.code),
+    {
+      code: reservation.code,
+      reservationId: reservation.id,
+      status: nextResStatus,
+      rejectReason: nextResStatus === "cancelled" ? reason : reservation.rejectReason,
+      tableNo: reservation.tableNo,
+      spotLabel: reservation.spotLabel,
+      date: reservation.date,
+      time: reservation.time,
+      spotReleased: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  // حذف حجز المكان فقط إن كان هذا الحجز ما زال مالكه
+  // (التحقق الفعلي يتم قبل بناء الدفعة في releaseSpot)
+  if (deleteHold) {
+    batch.delete(
+      doc(
+        db,
+        "spotHolds",
+        holdId(reservation.date, reservation.time, reservation.spotId, reservation.tableNo),
+      ),
+    );
+  }
+  let orderDetail = "";
+  if (order && ["new", "accepted", "preparing", "ready"].includes(order.status)) {
+    const nextOrderStatus: OrderStatus = order.status === "ready" ? "completed" : "cancelled";
+    const orderReason =
+      nextOrderStatus === "cancelled"
+        ? "غادر العميل الكافيه قبل استلام الطلب — حُرّر مكانه"
+        : order.rejectReason;
+    batch.update(doc(db, "orders", order.id), {
+      status: nextOrderStatus,
+      spotReleased: true,
+      rejectReason: orderReason,
+      handledBy: actor.name,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(
+      doc(db, "orderStatus", order.code),
+      {
+        code: order.code,
+        orderId: order.id,
+        status: nextOrderStatus,
+        prepMinutes: order.prepMinutes,
+        rejectReason: orderReason,
+        totalHalalas: order.totalHalalas,
+        spotReleased: true,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    orderDetail = ` · الطلب ${order.code} ${ORDER_STATUS_AR[nextOrderStatus]}`;
+    auditInBatch(batch, actor, "order", order.code, `طلب ${ORDER_STATUS_AR[nextOrderStatus]}`, reason);
+  } else if (order) {
+    // الطلب منتهٍ أصلاً — نعلّم حالة الزبون أن المكان حُرّر فقط
+    batch.set(
+      doc(db, "orderStatus", order.code),
+      { spotReleased: true, updatedAt: serverTimestamp() },
+      { merge: true },
+    );
+  }
+  auditInBatch(
+    batch,
+    actor,
+    "reservation",
+    reservation.code,
+    source === "auto" ? "تحرير مكان تلقائي" : "تحرير مكان",
+    `${reservation.spotLabel || "المكان"} · ${reason}${orderDetail}`,
+  );
+  return { released: true, detail: reason };
+}
+
+/** ينفّذ تحرير المكان بعد التحقق أن وثيقة الحجز ما زالت لهذا الحجز. */
+async function releaseSpot(
+  actor: Actor,
+  reservation: Reservation,
+  order: Order | null,
+  source: "staff" | "auto",
+): Promise<boolean> {
+  const db = getDb();
+  const holdRef = doc(
+    db,
+    "spotHolds",
+    holdId(reservation.date, reservation.time, reservation.spotId, reservation.tableNo),
+  );
+  const holdSnap = await getDoc(holdRef);
+  const ownHold =
+    holdSnap.exists() && holdSnap.data().reservationId === reservation.id;
+  const batch = writeBatch(db);
+  const { released } = releaseSpotInBatch(batch, actor, reservation, order, source, ownHold);
+  if (!released) return false;
+  await batch.commit();
+  return true;
+}
+
+/**
+ * طلب تحرير تلقائي من جهاز الزبون (وثيقة presence): أول إدارة مفتوحة
+ * تستلمه بمعاملة ذرية حتى لا يتكرر التنفيذ، ثم تحرر المكان بصلاحيات
+ * الفريق وتسجّله في السجل. لا إحداثيات للزبون في الوثيقة إطلاقاً.
+ */
+async function executePresenceRelease(
+  actor: Actor,
+  orderCode: string,
+  reservationCode: string,
+): Promise<void> {
+  const db = getDb();
+  const presenceRef = doc(db, "presence", orderCode);
+  const claimed = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(presenceRef);
+    if (!snap.exists() || snap.data().releaseRequested !== true) return false;
+    tx.update(presenceRef, {
+      releaseRequested: false,
+      processedAt: serverTimestamp(),
+      processedBy: actor.name,
+    });
+    return true;
+  }).catch(() => false);
+  if (!claimed) return;
+  const reservation = reservationCode
+    ? await findReservationByCode(reservationCode)
+    : null;
+  if (!reservation) return;
+  const order = await findOrderByReservationCode(reservation.code);
+  await releaseSpot(actor, reservation, order, "auto").catch(() => undefined);
 }
 
 function toMenuItem(id: string, data: DocumentData): MenuItem {
@@ -326,6 +538,7 @@ function toReservation(id: string, data: DocumentData): Reservation {
 
 function buildDashboard(parts: {
   actor: Actor;
+  cafeLocation: CafeLocation | null;
   orders: Order[];
   reservations: Reservation[];
   menu: MenuItem[];
@@ -357,6 +570,7 @@ function buildDashboard(parts: {
   }
   return {
     actor: parts.actor,
+    cafeLocation: parts.cafeLocation,
     orders: parts.orders.slice(0, 200),
     reservations: parts.reservations.slice(0, 200),
     menu: parts.menu,
@@ -505,6 +719,7 @@ export const api = {
     const db = getDb();
     let actor: Actor | null = null;
     const parts: {
+      cafeLocation: CafeLocation | null;
       orders: Order[] | null;
       reservations: Reservation[] | null;
       menu: MenuItem[] | null;
@@ -512,7 +727,7 @@ export const api = {
       notes: EntityNote[] | null;
       staff: StaffMember[];
       audit: AuditEntry[];
-    } = { orders: null, reservations: null, menu: null, spots: null, notes: null, staff: [], audit: [] };
+    } = { cafeLocation: null, orders: null, reservations: null, menu: null, spots: null, notes: null, staff: [], audit: [] };
     let staffLoaded = false;
     let auditLoaded = false;
     const unsubs: (() => void)[] = [];
@@ -526,6 +741,7 @@ export const api = {
       onData(
         buildDashboard({
           actor,
+          cafeLocation: parts.cafeLocation,
           orders: parts.orders,
           reservations: parts.reservations,
           menu: parts.menu,
@@ -640,6 +856,46 @@ export const api = {
             },
           );
         }
+        // موقع الكافيه المضبوط من المدير (لتحرير المكان تلقائياً)
+        unsubs.push(
+          onSnapshot(
+            doc(db, "config", "cafeLocation"),
+            (snap) => {
+              const data = snap.data();
+              parts.cafeLocation =
+                snap.exists() && typeof data?.lat === "number" && typeof data?.lng === "number"
+                  ? {
+                      lat: data.lat,
+                      lng: data.lng,
+                      radiusMeters: typeof data.radiusMeters === "number" ? data.radiusMeters : 120,
+                      updatedAt: tsToIso(data.updatedAt),
+                    }
+                  : null;
+              emit();
+            },
+            () => undefined,
+          ),
+        );
+        // طلبات التحرير التلقائي من أجهزة الزبائن: أول إدارة مفتوحة
+        // تنفّذها بصلاحيات الفريق (انظر executePresenceRelease)
+        const releasing = new Set<string>();
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, "presence"), where("releaseRequested", "==", true)),
+            (snap) => {
+              for (const d of snap.docs) {
+                if (releasing.has(d.id)) continue;
+                releasing.add(d.id);
+                void executePresenceRelease(
+                  resolved,
+                  d.id,
+                  String(d.data().reservationCode ?? ""),
+                ).finally(() => releasing.delete(d.id));
+              }
+            },
+            () => undefined,
+          ),
+        );
         emit();
       })
       .catch(fail);
@@ -693,6 +949,10 @@ export const api = {
         prepMinutes,
         rejectReason,
         totalHalalas: order.totalHalalas,
+        ...(order.reservationCode &&
+        ["rejected", "cancelled", "completed"].includes(args.status)
+          ? { spotReleased: true }
+          : {}),
         updatedAt: serverTimestamp(),
       },
       { merge: true },
@@ -714,6 +974,15 @@ export const api = {
       );
       if (cancelled) {
         detail = [detail, `أُلغي الحجز المرتبط ${order.reservationCode} وحُرّر المكان`]
+          .filter(Boolean)
+          .join(" · ");
+      }
+    }
+    // إكمال طلب محلي ينهي حجزه ويحرر مكانه بنفس الدفعة
+    if (args.status === "completed" && order.reservationCode) {
+      const completed = await completeLinkedReservationInBatch(batch, actor, order);
+      if (completed) {
+        detail = [detail, `انتهى الحجز المرتبط ${order.reservationCode} وحُرّر المكان`]
           .filter(Boolean)
           .join(" · ");
       }
@@ -814,6 +1083,7 @@ export const api = {
         spotLabel: nextSpotLabel,
         date: nextDate,
         time: nextTime,
+        ...(releasesHold ? { spotReleased: true } : {}),
         updatedAt: serverTimestamp(),
       },
       { merge: true },
@@ -839,6 +1109,80 @@ export const api = {
     auditInBatch(batch, actor, "reservation", reservation.code, "تحديث حجز", changes.join(" · "));
     await batch.commit().catch((err) => {
       throw adminFriendlyError(err, "تعذّر تحديث الحجز");
+    });
+    return { ok: true };
+  },
+
+  /**
+   * زر الموظف «حرّر المكان»: يحرر مكان حجز/طلب محلي فوراً فيصير
+   * متاحاً للحجز، ويحدّث تتبع الزبون ويسجّل في السجل.
+   */
+  async adminReleaseSpot(args: {
+    orderId?: string;
+    reservationId?: string;
+  }): Promise<{ ok: boolean }> {
+    const actor = await currentActor();
+    const db = getDb();
+    let reservation: Reservation | null = null;
+    let order: Order | null = null;
+    if (args.reservationId) {
+      const snap = await getDoc(doc(db, "reservations", args.reservationId));
+      if (!snap.exists()) throw new Error("الحجز غير موجود");
+      reservation = toReservation(snap.id, snap.data());
+      order = await findOrderByReservationCode(reservation.code);
+    } else if (args.orderId) {
+      const snap = await getDoc(doc(db, "orders", args.orderId));
+      if (!snap.exists()) throw new Error("الطلب غير موجود");
+      order = toOrder(snap.id, snap.data());
+      if (!order.reservationCode) throw new Error("هذا الطلب سفري — لا مكان محجوز له");
+      reservation = await findReservationByCode(order.reservationCode);
+    }
+    if (!reservation) throw new Error("لا حجز مكان مرتبط لتحريره");
+    if (!["pending", "confirmed", "seated"].includes(reservation.status)) {
+      throw new Error("هذا المكان محرَّر أصلاً");
+    }
+    const done = await releaseSpot(actor, reservation, order, "staff").catch((err) => {
+      throw adminFriendlyError(err, "تعذّر تحرير المكان");
+    });
+    if (!done) throw new Error("هذا المكان محرَّر أصلاً");
+    return { ok: true };
+  },
+
+  /**
+   * ضبط موقع الكافيه من المدير وهو داخل الكافيه — يُستخدم لحساب
+   * خروج الزبون وتحرير مكانه تلقائياً بعد ١٠ دقائق خارج النطاق.
+   */
+  async adminSaveCafeLocation(args: {
+    lat: number;
+    lng: number;
+    radiusMeters: number;
+  } | { clear: true }): Promise<{ ok: boolean }> {
+    const actor = await currentActor("manager");
+    const db = getDb();
+    const batch = writeBatch(db);
+    if ("clear" in args) {
+      batch.delete(doc(db, "config", "cafeLocation"));
+      auditInBatch(batch, actor, "config", "cafeLocation", "إزالة موقع الكافيه", "توقف التحرير التلقائي بالموقع");
+    } else {
+      if (!Number.isFinite(args.lat) || args.lat < -90 || args.lat > 90 ||
+          !Number.isFinite(args.lng) || args.lng < -180 || args.lng > 180) {
+        throw new Error("إحداثيات الموقع غير صحيحة");
+      }
+      const radiusMeters = Math.max(30, Math.min(1000, Math.round(args.radiusMeters) || 120));
+      batch.set(doc(db, "config", "cafeLocation"), {
+        lat: args.lat,
+        lng: args.lng,
+        radiusMeters,
+        updatedBy: actor.name,
+        updatedAt: serverTimestamp(),
+      });
+      auditInBatch(
+        batch, actor, "config", "cafeLocation",
+        "ضبط موقع الكافيه", `نطاق التحرير التلقائي ${radiusMeters} متر`,
+      );
+    }
+    await batch.commit().catch((err) => {
+      throw adminFriendlyError(err, "تعذّر حفظ موقع الكافيه");
     });
     return { ok: true };
   },

@@ -156,12 +156,14 @@ service cloud.firestore {
 
     // ---------- الطلبات ----------
     match /orders/{orderId} {
-      allow get, list: if isStaff();
+      // الفريق يقرأ الكل، والزبون المسجّل يقرأ طلباته المرتبطة بحسابه فقط
+      allow get, list: if isStaff()
+        || (signedIn() && resource.data.get('customerUid', '') == request.auth.uid);
       // إنشاء عام مقيد الشكل، ومربوط بوثيقة حالة بنفس الرقم في نفس الدفعة
       allow create: if request.resource.data.keys().hasOnly(
             ['code', 'customerName', 'phone', 'fulfillment', 'spotId',
              'spotLabel', 'dineInDate', 'dineInTime', 'guests',
-             'reservationCode', 'notes', 'totalHalalas', 'status',
+             'reservationCode', 'customerUid', 'notes', 'totalHalalas', 'status',
              'prepMinutes', 'rejectReason', 'handledBy', 'items',
              'createdAt', 'updatedAt'])
         && request.resource.data.code is string
@@ -202,6 +204,9 @@ service cloud.firestore {
         && request.resource.data.totalHalalas is int
         && request.resource.data.totalHalalas > 0
         && request.resource.data.totalHalalas <= 10000000
+        && (request.resource.data.get('customerUid', '') == ''
+            || (signedIn()
+                && request.resource.data.customerUid == request.auth.uid))
         && request.resource.data.status == 'new'
         && request.resource.data.prepMinutes == null
         && request.resource.data.rejectReason == ''
@@ -213,10 +218,10 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && getAfter(/databases/$(database)/documents/orderStatus/$(request.resource.data.code)).data.orderId == orderId
         && getAfter(/databases/$(database)/documents/orderStatus/$(request.resource.data.code)).data.status == 'new';
-      allow update: if isStaff()
+      allow update: if (isStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'prepMinutes', 'rejectReason',
-                       'handledBy', 'updatedAt'])
+                       'handledBy', 'spotReleased', 'updatedAt'])
         && request.resource.data.status in
              ['new', 'accepted', 'preparing', 'ready',
               'completed', 'rejected', 'cancelled']
@@ -224,7 +229,15 @@ service cloud.firestore {
             || (request.resource.data.prepMinutes is int
                 && request.resource.data.prepMinutes >= 1
                 && request.resource.data.prepMinutes <= 180))
-        && optText(request.resource.data.rejectReason, 200);
+        && optText(request.resource.data.rejectReason, 200))
+        // دمج طلب جهاز في حساب جوجل عند الدخول: العميل يتحقق أولاً
+        // برقم الطلب + جواله (بصمة التحقق)، والقاعدة تمنع إعادة الربط
+        || (signedIn()
+            && resource.data.get('customerUid', '') == ''
+            && request.resource.data.customerUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['customerUid', 'updatedAt'])
+            && exists(/databases/$(database)/documents/customers/$(request.auth.uid)));
       allow delete: if false;
     }
 
@@ -236,7 +249,7 @@ service cloud.firestore {
         || (request.resource.data.keys().hasOnly(
               ['code', 'orderId', 'status', 'prepMinutes', 'rejectReason',
                'totalHalalas', 'fulfillment', 'spotLabel', 'date', 'time',
-               'createdAt', 'updatedAt'])
+               'reservationCode', 'spotReleased', 'phoneHash', 'createdAt', 'updatedAt'])
             && request.resource.data.code == code
             && request.resource.data.status == 'new'
             && request.resource.data.get('fulfillment', 'pickup') in ['pickup', 'dine_in']
@@ -245,12 +258,18 @@ service cloud.firestore {
                 || isDate(request.resource.data.date))
             && (request.resource.data.get('time', '') == ''
                 || isTimeSlot(request.resource.data.time))
+            && (request.resource.data.get('reservationCode', '') == ''
+                || request.resource.data.reservationCode.matches('^R-[A-Z0-9]{5}$'))
+            && request.resource.data.get('spotReleased', false) == false
+            && request.resource.data.get('phoneHash', '') is string
+            && request.resource.data.get('phoneHash', '').matches('^[a-f0-9]{64}$')
             && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.code == code);
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['code', 'orderId', 'status', 'prepMinutes',
                        'rejectReason', 'totalHalalas', 'fulfillment',
-                       'spotLabel', 'date', 'time', 'updatedAt']);
+                       'spotLabel', 'date', 'time', 'reservationCode',
+                       'spotReleased', 'phoneHash', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -305,14 +324,17 @@ service cloud.firestore {
       allow create: if isStaff()
         || (request.resource.data.keys().hasOnly(
               ['code', 'reservationId', 'status', 'rejectReason', 'tableNo',
-               'spotLabel', 'date', 'time', 'createdAt', 'updatedAt'])
+               'spotLabel', 'date', 'time', 'spotReleased',
+               'createdAt', 'updatedAt'])
             && request.resource.data.code == code
             && request.resource.data.status == 'pending'
+            && request.resource.data.get('spotReleased', false) == false
             && getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.code == code);
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['code', 'reservationId', 'status', 'rejectReason',
-                       'tableNo', 'spotLabel', 'date', 'time', 'updatedAt']);
+                       'tableNo', 'spotLabel', 'date', 'time',
+                       'spotReleased', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -329,6 +351,81 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.spotId == request.resource.data.spotId
             && getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.tableNo == request.resource.data.tableNo);
       allow update: if isStaff();
+      allow delete: if isStaff();
+    }
+
+    // ---------- موقع الكافيه (لتحرير المكان تلقائياً) ----------
+    // يضبطه المدير من داخل الكافيه؛ قراءته عامة لأن موقع الكافيه
+    // معروف أصلاً، وجهاز الزبون يحتاجه لحساب داخل/خارج النطاق محلياً.
+    match /config/cafeLocation {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(
+             ['lat', 'lng', 'radiusMeters', 'updatedBy', 'updatedAt'])
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90
+        && request.resource.data.lat <= 90
+        && request.resource.data.lng is number
+        && request.resource.data.lng >= -180
+        && request.resource.data.lng <= 180
+        && request.resource.data.radiusMeters is int
+        && request.resource.data.radiusMeters >= 30
+        && request.resource.data.radiusMeters <= 1000
+        && optText(request.resource.data.updatedBy, 60)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isManager();
+    }
+
+    // ---------- حسابات الزبائن (جوجل فقط، أو ضيف) ----------
+    // ملف الزبون خاص به وحده، ولا يُخزَّن فيه رقم جوال.
+    match /customers/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['name', 'phone', 'createdAt', 'updatedAt'])
+        && optText(request.resource.data.name, 60)
+        && request.resource.data.phone == ''
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'updatedAt'])
+        && optText(request.resource.data.name, 60)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- حضور الزبون لتحرير مكانه تلقائياً ----------
+    // وثيقة برقم الطلب: داخل/خارج فقط وطوابع زمنية، بلا أي إحداثيات
+    // للزبون. الزبون يطلب التحرير بعد ١٠ دقائق خارجاً، والإدارة
+    // المفتوحة تنفّذه بصلاحيات الفريق وتسجّله في سجل التدقيق.
+    match /presence/{orderCode} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if request.resource.data.keys().hasOnly(
+            ['orderCode', 'reservationCode', 'inside', 'outsideSince',
+             'releaseRequested', 'updatedAt'])
+        && request.resource.data.orderCode == orderCode
+        && orderCode.matches('^W-[A-Z0-9]{5}$')
+        && request.resource.data.reservationCode is string
+        && request.resource.data.reservationCode.matches('^R-[A-Z0-9]{5}$')
+        && request.resource.data.inside is bool
+        && (request.resource.data.outsideSince == null
+            || request.resource.data.outsideSince is timestamp)
+        && request.resource.data.releaseRequested is bool
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/orderStatus/$(orderCode)).data.fulfillment == 'dine_in'
+        && get(/databases/$(database)/documents/orderStatus/$(orderCode)).data.get('reservationCode', '') == request.resource.data.reservationCode;
+      allow update: if isStaff()
+        || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['inside', 'outsideSince', 'releaseRequested', 'updatedAt'])
+            && request.resource.data.inside is bool
+            && (request.resource.data.outsideSince == null
+                || request.resource.data.outsideSince is timestamp)
+            && request.resource.data.releaseRequested is bool
+            && request.resource.data.updatedAt == request.time);
       allow delete: if isStaff();
     }
 

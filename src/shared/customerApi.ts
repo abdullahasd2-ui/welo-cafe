@@ -1,4 +1,5 @@
 import {
+  Timestamp,
   collection,
   doc,
   getDoc,
@@ -6,12 +7,31 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
 } from "firebase/firestore";
+import {
+  GoogleAuthProvider,
+  getAuth,
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from "firebase/auth";
 import { friendlyError, holdId, makeCode, timeSlots, todayRiyadh, tsToIso } from "./core";
-import { getDb } from "./firebase";
-import type { MenuItem, OrderStatus, ReservationStatus, Spot } from "./types";
+import { getDb, getFirebaseApp } from "./firebase";
+import {
+  normalizeSaudiPhone,
+  phoneVerifier,
+  type CafeLocation,
+  type MenuItem,
+  type OrderStatus,
+  type ReservationStatus,
+  type Spot,
+} from "./types";
 
 /**
  * واجهة موقع الزبائن فقط — لا تستورد أي كود إدارة، فيبقى حزمة
@@ -53,7 +73,62 @@ function toSpot(id: string, data: Record<string, unknown>, booked: boolean): Spo
   };
 }
 
+function customerAuthError(err: unknown, fallback: string): Error {
+  const code =
+    err && typeof err === "object" && "code" in err
+      ? String((err as { code: unknown }).code)
+      : "";
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return new Error("رقم الجوال أو كلمة المرور غير صحيحة");
+    case "auth/email-already-in-use":
+      return new Error("هذا الرقم مسجّل من قبل — سجّل دخولك بدل إنشاء حساب");
+    case "auth/account-exists-with-different-credential":
+      return new Error("هذا البريد مسجّل بطريقة دخول أخرى — ادخل بنفس الطريقة الأولى (رقم الجوال وكلمة المرور أو جوجل)");
+    case "auth/operation-not-allowed":
+      return new Error("تسجيل الدخول بجوجل غير مفعّل بعد من إدارة الكافيه — ادخل برقم جوالك وكلمة المرور");
+    case "auth/unauthorized-domain":
+      return new Error("هذا النطاق غير مصرّح لتسجيل الدخول بجوجل بعد — ادخل برقم جوالك وكلمة المرور");
+    case "auth/weak-password":
+      return new Error("كلمة المرور ٨ أحرف على الأقل");
+    case "auth/too-many-requests":
+      return new Error("محاولات كثيرة خاطئة، انتظر قليلاً ثم حاول مجدداً");
+    case "auth/network-request-failed":
+      return new Error("تعذّر الاتصال، تأكد من الإنترنت وحاول مجدداً");
+    default:
+      return friendlyError(err, fallback);
+  }
+}
+
+/** ينشئ ملف الزبون عند أول دخول (جوجل أو جوال) ويعيد بياناته. */
+async function ensureCustomerProfile(
+  user: User,
+): Promise<{ uid: string; name: string; phone: string }> {
+  const ref = doc(getDb(), "customers", user.uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    return {
+      uid: user.uid,
+      name: String(snap.data().name ?? ""),
+      phone: String(snap.data().phone ?? ""),
+    };
+  }
+  const name = user.displayName ?? "";
+  await setDoc(ref, {
+    name,
+    phone: "",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { uid: user.uid, name, phone: "" };
+}
+
 export const api = {
+  /** نسخة العرض دون إنترنت تفعّل أزرار محاكاة الخروج؛ الحي لا. */
+  demoPresenceSimulation: false,
+
   async getHome(): Promise<{ menu: MenuItem[] }> {
     try {
       const snap = await getDocs(
@@ -145,9 +220,12 @@ export const api = {
 
       // إعادة المحاولة عند تصادم رقم الطلب/الحجز (نادر جداً).
       // الطلب المحلي وحجزه وحجز مكانه في دفعة واحدة: إما كلها أو لا شيء.
+      const customerUid = getAuth(getFirebaseApp()).currentUser?.uid ?? "";
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = makeCode("W");
         const reservationCode = dineIn ? makeCode("R") : "";
+        // بصمة تحقق لاستعادة الطلب برقمه + الجوال من جهاز آخر
+        const phoneHash = await phoneVerifier(code, args.phone);
         const orderRef = doc(collection(db, "orders"));
         const reservationRef = dineIn ? doc(collection(db, "reservations")) : null;
         const batch = writeBatch(db);
@@ -162,6 +240,7 @@ export const api = {
           dineInTime: dineTime,
           guests,
           reservationCode,
+          customerUid,
           notes: args.notes,
           totalHalalas: total,
           status: "new",
@@ -183,6 +262,9 @@ export const api = {
           spotLabel,
           date: dineDate,
           time: dineTime,
+          reservationCode,
+          spotReleased: false,
+          phoneHash,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -214,6 +296,7 @@ export const api = {
             spotLabel,
             date: dineDate,
             time: dineTime,
+            spotReleased: false,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -274,13 +357,16 @@ export const api = {
     spotLabel: string;
     date: string;
     time: string;
+    reservationCode: string;
+    /** حُرّر المكان (غادر العميل أو حرّره الموظف) */
+    spotReleased: boolean;
   }> {
     const snap = await getDoc(doc(getDb(), "orderStatus", args.code.trim().toUpperCase()));
     if (!snap.exists()) {
       return {
         found: false, status: null, prepMinutes: null, rejectReason: "",
         totalHalalas: 0, updatedAt: "", fulfillment: "pickup",
-        spotLabel: "", date: "", time: "",
+        spotLabel: "", date: "", time: "", reservationCode: "", spotReleased: false,
       };
     }
     const data = snap.data();
@@ -295,6 +381,238 @@ export const api = {
       spotLabel: String(data.spotLabel ?? ""),
       date: String(data.date ?? ""),
       time: String(data.time ?? ""),
+      reservationCode: String(data.reservationCode ?? ""),
+      spotReleased: data.spotReleased === true,
+    };
+  },
+
+  /**
+   * موقع الكافيه كما ضبطه المدير — يحتاجه جهاز الزبون لحساب
+   * داخل/خارج النطاق محلياً. null إن لم يُضبط بعد.
+   */
+  async getCafeLocation(): Promise<{ location: CafeLocation | null }> {
+    const snap = await getDoc(doc(getDb(), "config", "cafeLocation"));
+    if (!snap.exists()) return { location: null };
+    const data = snap.data();
+    if (typeof data.lat !== "number" || typeof data.lng !== "number") {
+      return { location: null };
+    }
+    return {
+      location: {
+        lat: data.lat,
+        lng: data.lng,
+        radiusMeters: typeof data.radiusMeters === "number" ? data.radiusMeters : 120,
+        updatedAt: tsToIso(data.updatedAt),
+      },
+    };
+  },
+
+  /**
+   * إشارة حضور الزبون لتحرير مكانه تلقائياً: داخل/خارج فقط مع
+   * الطوابع الزمنية — لا إحداثيات للزبون تُرسل أو تُخزَّن أبداً.
+   * عند اكتمال ١٠ دقائق خارجاً يطلب الزبون التحرير، وتنفّذه
+   * الإدارة المفتوحة (صلاحيات الفريق) فتحرر المكان وتسجّله.
+   */
+  async reportPresence(args: {
+    orderCode: string;
+    reservationCode: string;
+    inside: boolean;
+    outsideSinceMs: number | null;
+    releaseRequested: boolean;
+  }): Promise<{ ok: boolean }> {
+    const orderCode = args.orderCode.trim().toUpperCase();
+    await setDoc(
+      doc(getDb(), "presence", orderCode),
+      {
+        orderCode,
+        reservationCode: args.reservationCode.trim().toUpperCase(),
+        inside: args.inside,
+        outsideSince: args.outsideSinceMs
+          ? Timestamp.fromMillis(args.outsideSinceMs)
+          : null,
+        releaseRequested: args.releaseRequested,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return { ok: true };
+  },
+
+  /**
+   * حساب الزبون برقم الجوال + كلمة مرور (Firebase Auth على نطاق
+   * داخلي خاص بالزبائن). تنبيه: لا تحقق SMS — الرقم غير موثّق
+   * ملكيته حتى يُفعَّل Firebase Phone Auth لاحقاً.
+   */
+  onCustomerAuthChange(
+    callback: (profile: { uid: string; name: string; phone: string } | null) => void,
+  ): () => void {
+    const auth = getAuth(getFirebaseApp());
+    // إكمال تسجيل دخول Google بعد إعادة التوجيه (سفاري/آيفون)
+    void getRedirectResult(auth).catch(() => undefined);
+    return onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        callback(null);
+        return;
+      }
+      void ensureCustomerProfile(user)
+        .then(callback)
+        .catch(() => callback(null));
+    });
+  },
+
+  /**
+   * تسجيل الدخول بجوجل: نافذة منبثقة أولاً، وإن حُجبت (سفاري غالباً)
+   * إعادة توجيه كاملة ثم عودة للموقع. الحساب مرتبط بـ uid جوجل،
+   * فطلباته تظهر على أي جهاز يدخل منه بنفس حسابه.
+   */
+  async loginWithGoogle(): Promise<{ uid: string; name: string; phone: string }> {
+    const auth = getAuth(getFirebaseApp());
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      return ensureCustomerProfile(cred.user);
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code: unknown }).code)
+          : "";
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        // سفاري يحجب النوافذ المنبثقة أحياناً — إعادة توجيه ثم عودة
+        await signInWithRedirect(auth, provider);
+        // الصفحة ستغادر الآن؛ القيمة لن تُستخدم عملياً
+        return { uid: "", name: "", phone: "" };
+      }
+      throw customerAuthError(err, "تعذّر تسجيل الدخول بجوجل");
+    }
+  },
+
+  async logoutCustomer(): Promise<{ ok: boolean }> {
+    await signOut(getAuth(getFirebaseApp()));
+    return { ok: true };
+  },
+
+  /** طلبات الحساب المسجّل — تظهر على أي جهاز بعد الدخول. */
+  async getMyAccountOrders(): Promise<{
+    orders: {
+      code: string;
+      status: OrderStatus;
+      totalHalalas: number;
+      fulfillment: "pickup" | "dine_in";
+      spotLabel: string;
+      date: string;
+      time: string;
+      reservationCode: string;
+      spotReleased: boolean;
+      createdAt: string;
+    }[];
+  }> {
+    const user = getAuth(getFirebaseApp()).currentUser;
+    if (!user) return { orders: [] };
+    const snap = await getDocs(
+      query(
+        collection(getDb(), "orders"),
+        where("customerUid", "==", user.uid),
+        orderBy("createdAt", "desc"),
+      ),
+    );
+    return {
+      orders: snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          code: String(data.code ?? ""),
+          status: (data.status as OrderStatus) ?? "new",
+          totalHalalas: typeof data.totalHalalas === "number" ? data.totalHalalas : 0,
+          fulfillment: data.fulfillment === "dine_in" ? "dine_in" : "pickup",
+          spotLabel: String(data.spotLabel ?? ""),
+          date: String(data.dineInDate ?? ""),
+          time: String(data.dineInTime ?? ""),
+          reservationCode: String(data.reservationCode ?? ""),
+          spotReleased: data.spotReleased === true,
+          createdAt: tsToIso(data.createdAt),
+        };
+      }),
+    };
+  },
+
+  /**
+   * دمج طلبات هذا الجهاز في الحساب عند الدخول: يُربط الطلب فقط إن
+   * كان جواله نفس جوال الحساب ولم يُربط بحساب قبل (تفرضه القواعد).
+   */
+  async linkDeviceOrders(args: {
+    orders: { code: string; phone: string }[];
+  }): Promise<{ linked: number }> {
+    const user = getAuth(getFirebaseApp()).currentUser;
+    if (!user) return { linked: 0 };
+    let linked = 0;
+    for (const saved of args.orders.slice(0, 20)) {
+      const code = saved.code.trim().toUpperCase();
+      const phone = normalizeSaudiPhone(saved.phone) ?? "";
+      try {
+        // وثيقة الحالة العامة تعطينا معرف الطلب وبصمة الجوال للتحقق
+        const statusSnap = await getDoc(doc(getDb(), "orderStatus", code));
+        if (!statusSnap.exists()) continue;
+        const data = statusSnap.data();
+        const orderId = String(data.orderId ?? "");
+        const stored = String(data.phoneHash ?? "");
+        if (!orderId || !stored) continue;
+        if ((await phoneVerifier(code, phone)) !== stored) continue;
+        await setDoc(
+          doc(getDb(), "orders", orderId),
+          { customerUid: user.uid, updatedAt: serverTimestamp() },
+          { merge: true },
+        );
+        linked++;
+      } catch {
+        /* طلب مربوط أصلاً أو لا يخص هذا الرقم — نتجاوزه بصمت */
+      }
+    }
+    return { linked };
+  },
+
+  /**
+   * استعادة طلب من جهاز آخر برقم الطلب + الجوال: التحقق ببصمة
+   * PBKDF2 المخزنة في وثيقة الحالة، دون كشف الجوال علناً.
+   */
+  async recoverOrder(args: { code: string; phone: string }): Promise<{
+    code: string;
+    status: OrderStatus;
+    totalHalalas: number;
+    fulfillment: "pickup" | "dine_in";
+    spotLabel: string;
+    date: string;
+    time: string;
+    reservationCode: string;
+    spotReleased: boolean;
+  }> {
+    const code = args.code.trim().toUpperCase();
+    const phone = normalizeSaudiPhone(args.phone);
+    const fail = new Error("رقم الطلب أو الجوال غير صحيح — تأكد منهما وحاول مجدداً");
+    if (!/^W-[A-Z0-9]{5}$/.test(code) || !phone) throw fail;
+    const snap = await getDoc(doc(getDb(), "orderStatus", code));
+    if (!snap.exists()) throw fail;
+    const data = snap.data();
+    const stored = String(data.phoneHash ?? "");
+    if (!stored) {
+      throw new Error("هذا الطلب أقدم من ميزة الاستعادة — كلّمنا واتساب برقم طلبك ونخدمك");
+    }
+    const computed = await phoneVerifier(code, phone);
+    if (computed !== stored) throw fail;
+    return {
+      code,
+      status: (data.status as OrderStatus) ?? "new",
+      totalHalalas: typeof data.totalHalalas === "number" ? data.totalHalalas : 0,
+      fulfillment: data.fulfillment === "dine_in" ? "dine_in" : "pickup",
+      spotLabel: String(data.spotLabel ?? ""),
+      date: String(data.date ?? ""),
+      time: String(data.time ?? ""),
+      reservationCode: String(data.reservationCode ?? ""),
+      spotReleased: data.spotReleased === true,
     };
   },
 
@@ -401,6 +719,7 @@ export const api = {
           spotLabel,
           date: args.date,
           time: args.time,
+          spotReleased: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -438,12 +757,13 @@ export const api = {
     spotLabel: string;
     date: string;
     time: string;
+    spotReleased: boolean;
   }> {
     const snap = await getDoc(
       doc(getDb(), "reservationStatus", args.code.trim().toUpperCase()),
     );
     if (!snap.exists()) {
-      return { found: false, status: null, rejectReason: "", tableNo: null, spotLabel: "", date: "", time: "" };
+      return { found: false, status: null, rejectReason: "", tableNo: null, spotLabel: "", date: "", time: "", spotReleased: false };
     }
     const data = snap.data();
     return {
@@ -454,6 +774,7 @@ export const api = {
       spotLabel: String(data.spotLabel ?? ""),
       date: String(data.date ?? ""),
       time: String(data.time ?? ""),
+      spotReleased: data.spotReleased === true,
     };
   },
 };
