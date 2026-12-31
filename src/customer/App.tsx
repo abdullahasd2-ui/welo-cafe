@@ -1258,11 +1258,10 @@ function HeroScene({ lang }: { lang: Lang }) {
   return (
     <div
       ref={rootRef}
-      className="relative -mx-4 overflow-hidden sm:-mx-6 bg-[#14100d] bg-cover bg-center"
-      style={{ backgroundImage: `url(${filmPoster})` }}
+      className="relative -mx-4 overflow-hidden bg-[#14100d] sm:-mx-6"
     >
-      {/* فيديو Welo الرسمي خلفية حية للمقدمة، والصورة الرسمية خلفه فوراً
-          حتى يبدأ الفيديو فلا تظهر خلفية فارغة على أي جهاز */}
+      {/* فيديو Welo الرسمي وحده خلفية حية للمقدمة؛ الـ poster بديل مؤقت
+          فقط قبل بدء التشغيل أو عند تعذّره، ويختفي تلقائياً أثناء اللعب */}
       <video
         ref={videoRef}
         src={filmBgMp4}
@@ -1274,11 +1273,11 @@ function HeroScene({ lang }: { lang: Lang }) {
         preload="auto"
         disableRemotePlayback
         aria-hidden
-        className="absolute inset-0 h-full w-full object-cover opacity-55"
+        className="absolute inset-0 h-full w-full object-cover"
       />
       <div
         aria-hidden
-        className="absolute inset-0 bg-gradient-to-b from-[#14100d]/78 via-[#14100d]/42 to-[#14100d]/90"
+        className="absolute inset-0 bg-gradient-to-b from-[#14100d]/62 via-[#14100d]/30 to-[#14100d]/82"
       />
       <div
         aria-hidden
